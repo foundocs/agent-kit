@@ -59,7 +59,7 @@ function project(taskId, rows, route, weak) {
     left -= Math.min(size, chars.length);
     if (items.length === 3) break;
   }
-  return { taskId, result: { ok: true, data: { route, weak: weak || !items.length, items } } };
+  return { taskId, search: `compact ${route}`, result: { ok: true, data: { route, weak: weak || !items.length, items } } };
 }
 
 export async function compactContext({ taskId, question, available, read, resultBody, brief = false }) {
@@ -74,7 +74,7 @@ export async function compactContext({ taskId, question, available, read, result
   }
   const words = terms(question);
   const ids = [...new Set((question.match(symbol) ?? []).map(x => x.toLowerCase()))];
-  const full = result => ({ taskId, result: resultBody(result) });
+  const full = (result, route) => ({ taskId, search: `compact ${route} (raw)`, result: resultBody(result) });
   const failed = r => r.isError || r.structuredContent?.ok === false;
   const annotate = (row,data) => ({ ...row, receipt: data.retrievals?.find(x => x.contentId === row.source.id) });
   let lexical = [], weak = true, fallback;
@@ -82,9 +82,9 @@ export async function compactContext({ taskId, question, available, read, result
       question.trim() !== '--terms') {
     const result = await read('explore_docs', { command: 'evidence ' + JSON.stringify(question) + ' /docs' });
     const data = result.structuredContent?.data;
-    if (failed(result)) return full(result);
+    if (failed(result)) return full(result, 'keyword');
     const rows = evidence(data);
-    if (!rows) return full(result);
+    if (!rows) return full(result, 'keyword');
     fallback = result;
     lexical = score(rows.map(row => annotate(row,data)), words, ids);
     const top = lexical[0];
@@ -97,7 +97,7 @@ export async function compactContext({ taskId, question, available, read, result
   }
   if (supports('semantic_search_docs')) {
     const result = await read('semantic_search_docs', { query: question });
-    if (failed(result)) return full(result);
+    if (failed(result)) return full(result, 'semantic');
     const data = result.structuredContent?.data;
     if (data?.status === 'ready' && data.items?.length) {
       const semantic = data.items.map(source => annotate({source, text:source.excerpt, semantic:true}, data));
@@ -105,7 +105,7 @@ export async function compactContext({ taskId, question, available, read, result
       return project(taskId, ranked, lexical.length ? 'hybrid' : 'semantic',
         ranked[0].exact < ids.length || !ranked[0].hits);
     }
-    if (!fallback) return full(result);
+    if (!fallback) return full(result, 'semantic');
   }
   return fallback ? project(taskId, lexical, 'keyword', weak) : null;
 }

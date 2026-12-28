@@ -58,7 +58,7 @@ test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs
   const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-packed-cli-')));
   t.after(() => rm(base, { recursive: true, force: true }));
   const packed = JSON.parse((await exec('npm', ['pack', '--json', '--pack-destination', base], { cwd: packageRoot, env: { ...process.env, npm_config_cache: join(base, 'npm-cache') }, maxBuffer: 1024 * 1024 })).stdout)[0];
-  for (const name of ['src/cli.mjs', 'src/runtime.mjs', 'src/skill-assets.mjs', 'skills/foundocs-capture-knowledge/SKILL.md', 'skills/foundocs-capture-knowledge/references/writing-guide.md', 'skills/foundocs/scripts/check-update.mjs', 'skills/foundocs/references/updates.md', 'skills/foundocs/references/configuration.md', 'skills/foundocs/references/documents.md', 'templates/knowledge-policy.md', 'skills/foundocs-capture-episode/SKILL.md', 'skills/foundocs-capture-episode/references/capture.md']) {
+  for (const name of ['src/cli.mjs', 'src/runtime.mjs', 'src/skill-assets.mjs', 'skills/foundocs-capture-knowledge/SKILL.md', 'skills/foundocs-capture-knowledge/references/writing-guide.md', 'skills/foundocs/scripts/check-update.mjs', 'skills/foundocs/references/updates.md', 'skills/foundocs/references/configuration.md', 'skills/foundocs/references/mcp-examples.md', 'skills/foundocs/references/documents.md', 'templates/knowledge-policy.md', 'skills/foundocs-capture-episode/SKILL.md', 'skills/foundocs-capture-episode/references/capture.md']) {
     assert.ok(packed.files.some(file => file.path === name), `tarball is missing ${name}`);
   }
   assert.ok(!packed.files.some(file => file.path.endsWith('/episode-checkpoint.mjs')));
@@ -192,7 +192,7 @@ globalThis.fetch = async (url, options) => {
     const assetNames = ['SKILL.md', 'references/writing-guide.md'];
     for (const name of assetNames) assert.equal(await readFile(join(skillRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-knowledge', name), 'utf8'));
     const foundocsRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
-    const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs'];
+    const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/mcp-examples.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs'];
     for (const name of foundocsAssets) {
       const template = await readFile(join(extracted, 'skills/foundocs', name), 'utf8');
       assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), template
@@ -277,7 +277,10 @@ globalThis.fetch = async (url, options) => {
         const mode = async (...args) => JSON.parse((await exec(launcher,
           [packageVersion, 'experimental', ...args, '--root', root], { env: launchEnv })).stdout);
         assert.equal((await mode('status')).experimental, false);
-        assert.deepEqual(await mode('on'), { ok: true, experimental: true, changed: true });
+        const { skills, next, ...enabled } = await mode('on');
+        assert.deepEqual(enabled, { ok: true, experimental: true, changed: true });
+        assert.equal(skills.status, 'mismatch');
+        assert.match(next, /update-skills/);
         const fallback = await exec(launcher, [packageVersion, 'context', '--root', root, '--client', client,
           '--compact', '--brief', '--', question], { env: launchEnv });
         assert.deepEqual(JSON.parse(fallback.stdout).result, JSON.parse(answer.stdout).result);
@@ -289,13 +292,15 @@ globalThis.fetch = async (url, options) => {
         const standard = JSON.parse(answer.stdout).result;
         assert.equal(JSON.parse(await ask()).result.data.route, 'keyword');
         assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
-        assert.match(await ask('--brief'), /keyword\n.*example.md.*Opt-in example/);
+        assert.match(await ask('--brief'), /keyword \[ranked\]\n.*example.md.*Opt-in example/);
         advertiseFocus = true;
-        assert.match(await ask('--brief'), /keyword strong\n"docs\/example.md"@1:1-2 "Opt-in example\\nSecond line"/);
+        assert.match(await ask('--brief'), /keyword strong \[ranked focus\]\n"docs\/example.md"@1:1-2 "Opt-in example\\nSecond line"/);
         assert.equal(JSON.parse(await ask('--compact')).result.data.confidence, 'strong');
         assert.match(await ask('--brief','--batch'), /^1 .*keyword/);
         assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
-        assert.deepEqual(await mode('off'), { ok: true, experimental: false, changed: true });
+        const { skills: restored, ...disabled } = await mode('off');
+        assert.equal(restored.status, 'synced');
+        assert.deepEqual(disabled, { ok: true, experimental: false, changed: true });
         assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
         for (const experimental of [false, 'true', 1, undefined]) {
           await writeFile(bindingPath, JSON.stringify({ ...JSON.parse(bindingText), experimental }));

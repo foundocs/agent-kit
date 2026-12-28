@@ -67,7 +67,7 @@ function resultBody(result) {
   return result.structuredContent ?? result.content;
 }
 
-async function context(client, available, projectId, question, compact, brief, decode = resultBody, focused = false) {
+async function context(client, available, projectId, question, { ranked, brief, decode = resultBody, focused, fallback }) {
   const taskId = randomUUID();
   const read = (name, args) => client.callTool({ name, arguments: { project_id: projectId,
     taskId, readId: randomUUID(), purpose: 'Answer a project question', ...args } });
@@ -75,21 +75,27 @@ async function context(client, available, projectId, question, compact, brief, d
     const { rankedContext } = await import('./ranked-context.mjs');
     return rankedContext({ taskId, question, read, resultBody: decode, focused: true });
   }
-  if (compact) {
+  if (ranked) {
     const { compactContext } = await import('./compact-context.mjs');
     const response = await compactContext({ taskId, question, available, read, resultBody: decode, brief });
     if (response) return response;
   }
+  const reasons = fallback ? [fallback] : [];
+  const standard = (mode, result) => ({
+    taskId, search: 'standard ' + mode + (reasons.length ? ' (' + reasons.join(', ') + ')' : ''), result: decode(result),
+  });
   if (available.some(tool => tool.name === 'semantic_search_docs')) {
     const result = await read('semantic_search_docs', { query: question });
     const data = result.structuredContent?.data;
     if (result.isError || result.structuredContent?.ok === false || (data?.status === 'ready' && data.items?.length)) {
-      return { taskId, result: decode(result) };
+      return standard('semantic_search_docs', result);
     }
+    reasons.push(data?.status === 'ready' ? 'semantic empty' :
+      data?.status === 'disabled' ? 'semantic disabled' : 'semantic unavailable');
   }
   if (!available.some(tool => tool.name === 'explore_docs')) throw new SetupError('input', 'Document evidence search unavailable.');
   const result = await read('explore_docs', { command: 'evidence ' + JSON.stringify(question) + ' /docs' });
-  return { taskId, result: decode(result) };
+  return standard('explore_docs evidence', result);
 }
 
 // Share one authenticated connection and inventory, but never a task/read identity.
@@ -136,7 +142,7 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     if (values.root?.length !== 1 || words.length !== 1 || !['on', 'off', 'status'].includes(action)) {
       throw new SetupError('input', `Use ${operation} on|off|status --root ABSOLUTE_PATH.`);
     }
-    return (operation === 'experimental' ? experimentalMode : feedbackMode)(values.root[0], action);
+    return operation === 'experimental' ? experimentalMode(values.root[0], action, defaultStorage) : feedbackMode(values.root[0], action);
   }
   const flag = { type: 'boolean' };
   const text = { type: 'string' };
@@ -198,18 +204,26 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   try {
     // Load the brief renderer (including its tokenizer) during discovery.
     // Ordinary lookups and non-search commands never pay this cost.
-    const canRank = operation === 'context' && preview && !values.standard && Array.from(positionals[0]).length <= 512;
+    let fallback;
+    if (operation === 'context') {
+      if (values.standard) fallback = '--standard';
+      else if (!preview) fallback = 'experimental disabled';
+      else if (Array.from(positionals[0]).length > 512) fallback = 'question >512 chars';
+    }
     const [{ tools }, renderer] = await Promise.all([
       client.listTools(),
-      canRank && values.brief && renderBrief ? import('./ranked-context.mjs') : undefined,
+      !fallback && values.brief && renderBrief ? import('./ranked-context.mjs') : undefined,
     ]);
     if (operation === 'onboard') {
       if (!tools.some(tool => tool.name === 'bot_profile') || !await client.onboard()) return { status: 'unavailable' };
       return { status: 'configured', next: authorGuidance };
     }
     if (operation === 'context') {
-      const ranked = canRank && tools.some(t => t.name === 'explore_docs' &&
-        typeof t.description === 'string' && t.description.includes('evidence --ranked'));
+      if (!fallback && !tools.some(t => t.name === 'explore_docs' &&
+        typeof t.description === 'string' && t.description.includes('evidence --ranked'))) {
+        fallback = 'server lacks evidence --ranked';
+      }
+      const ranked = !fallback;
       const focused = ranked && !!renderer && tools.some(t =>
         t.name === 'explore_docs' && t.description?.includes('evidence --ranked --focus'));
       if (values.focused && !focused) throw new SetupError('input', 'Focused search requires server support.');
@@ -221,13 +235,13 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
           return result.structuredContent ?? result.content;
         };
         const results = await contextBatch(positionals,
-          q => context(client, tools, binding.project_id, q, true, true, decode, focused));
+          q => context(client, tools, binding.project_id, q, { ranked, brief: true, decode, focused }));
         const update = await updateNotice(client, tools, binding.project_id, values['session-id']);
         if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
         return { rendered: results.map((r, i) => (i + 1) + ' ' + renderer.briefContext(r)).join('\n') };
       }
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0], ranked, values.brief && renderBrief, resultBody, focused),
+        context(client, tools, binding.project_id, positionals[0], { ranked, brief: values.brief && renderBrief, focused, fallback }),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;

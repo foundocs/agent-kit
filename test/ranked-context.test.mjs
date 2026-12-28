@@ -25,7 +25,7 @@ test('strong ranked evidence needs no vector round trip, keeps escaped citation'
   const {answer,calls,out}=await run();
   assert.deepEqual(calls,['explore_docs']);
   assert.equal(out.split('\n').length,2);
-  assert.match(out,/^t keyword\n"docs\/a.md"@4:2 /);
+  assert.match(out,/^t keyword \[ranked\]\n"docs\/a.md"@4:2 /);
   assert.equal(answer.result.data.items[0].retrievalId,'id');
 });
 test('weak evidence requests one dense search only when available',async()=>{
@@ -37,10 +37,12 @@ test('weak evidence requests one dense search only when available',async()=>{
   assert.equal((await run({weak:true,fail:true})).answer.result.ok,false);
 });
 test('invalid sources fall back to raw response and omitted evidence stays weak',async()=>{
-  assert.equal(JSON.parse((await run({invalid:true})).out).result.data.route,undefined);
+  const raw = JSON.parse((await run({invalid:true})).out);
+  assert.equal(raw.result.data.route, undefined);
+  assert.equal(raw.search, 'ranked (unreadable)');
   const {answer}=await run();
   answer.result.data.items[0].excerpt='😀'.repeat(2000);
-  assert.equal(briefContext(answer),'t keyword weak');
+  assert.equal(briefContext(answer),'t keyword weak [ranked]');
 });
 
 test('semantic agreement breaks close project ties while keeping a different constraint', async () => {
@@ -143,6 +145,7 @@ test('only brief searches with server support can widen a ranked line', async ()
   const result = await proseAnswer();
   assert.deepEqual(result.commands, ['evidence --ranked --context "What happened?" /docs']);
   assert.match((await proseAnswer({ question:'observatory' })).commands[0], /--context/);
+  assert.match(result.out, /\[ranked context\]/);
   assert.match(result.out, /@4:3 "🌐 The observatory opened in 1964\."/);
   for (const options of [{ brief:false }, { advertised:false }, { question:'x' }]) {
     const old = await proseAnswer(options);
@@ -207,4 +210,23 @@ test('without semantic search only the third prose addition gets a smaller limit
   assert.equal(Array.from(items[2].excerpt).length,400);
   assert.ok(items[2].excerpt.includes(extra[1].text));
   assert.equal(items[2].lines,'2-2');
+});
+
+test('weak ranked evidence identifies the supplemental evidence window in brief output', async () => {
+  const calls = [];
+  const answer = await compactContext({
+    taskId: 't', question: 'retention', resultBody: r => r.structuredContent,
+    available: [{ name: 'explore_docs', description: 'evidence --ranked' }],
+    read: async (_, { command }) => {
+      calls.push(command);
+      const data = calls.length === 1 ? { output: 'Evidence: ranked weak\n', sources: [] } : {
+        output: 'Evidence: matched\n/docs/a.md:1-2\nRetention lasts 28 days.',
+        sources: [{ path: '/docs/a.md', id: 'a', version: 1 }],
+      };
+      return { structuredContent: { ok: true, data: { complete: true, ...data } } };
+    },
+  });
+  assert.deepEqual(calls, ['evidence --ranked "retention" /docs', 'evidence "retention" /docs']);
+  assert.equal(answer.search, 'ranked + evidence (weak)');
+  assert.match(briefContext(answer), /\[ranked \+ evidence \(weak\)\]\n.*Retention lasts 28 days/);
 });

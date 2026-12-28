@@ -314,6 +314,7 @@ async function windowFallback(question, rows, read) {
     result.push(r);
   }
   rows.splice(0, rows.length, ...result);
+  return true;
 }
 
 // For a long Korean question, a few literal matches may be incidental.
@@ -520,11 +521,13 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   if (focused && answer.structuredContent?.error?.code === 'STALE_CURSOR') {
     answer = await read('explore_docs', request);
   }
-  const raw = (result) => ({ taskId, result: resultBody(result) });
+  let search = focused ? 'ranked focus' : withContext ? 'ranked context' : 'ranked';
+  const raw = (result, reason = 'unreadable') => ({ taskId, search: search + ' (' + reason + ')', result: resultBody(result) });
   const lexical = readRanked(answer.structuredContent?.data);
-  if (!lexical || answer.isError || answer.structuredContent?.ok === false) return raw(answer);
+  if (answer.isError || answer.structuredContent?.ok === false) return raw(answer, 'error');
+  if (!lexical) return raw(answer);
   if (focused || lexical.confidence || lexical.recovery || lexical.rows.some(row => row.ranged))
-    return focusedAnswer(taskId, lexical, question);
+    return { ...focusedAnswer(taskId, lexical, question), search };
   let route = 'keyword';
   const rows = lexical.rows.slice();
   let translated, primary;
@@ -536,7 +539,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
     !(rows[0]?.project && rows.length === 3 && rows[0].score > 1.1)
   ) {
     const reply = await read('semantic_search_docs', { query: question });
-    if (reply.isError || reply.structuredContent?.ok === false) return raw(reply);
+    if (reply.isError || reply.structuredContent?.ok === false) return raw(reply, 'semantic error');
     const data = reply.structuredContent?.data;
     // During an outage keep the lexical answer without an extra request.
     vectorOff = data?.status === 'disabled';
@@ -634,7 +637,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   // A ranked window already covers the surrounding prose. Re-query only
   // when the server did not supply one. Retain legacy fallback on old servers.
   if (lexical.weak && vectorOff && !(withContext && rows.some(r => typeof r.prose?.text === 'string' && r.prose.text.includes(r.text)))) {
-    await windowFallback(question, rows, read);
+    if (await windowFallback(question, rows, read)) search += ' + evidence (weak)';
   }
   const items = [];
   for (let row of rows) {
@@ -718,7 +721,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   }
   // Vector similarity is not a proof that a missing constraint was satisfied.
   const response = {
-    taskId,
+    taskId, search,
     result: {
       ok: true,
       data: { route, weak: lexical.weak || (verify && route === 'hybrid') || !items.length, items },
@@ -823,6 +826,8 @@ function renderBrief(answer, requireAll) {
   };
   let out = answer.taskId + ' ' + data.route + (data.weak ? ' weak' : '');
   if (data.confidence) out += ' ' + data.confidence;
+  const marker = answer.search ? ' [' + answer.search + ']' : '';
+  out += marker;
   for (const item of data.items) {
     const next = out + '\n' + line(item);
     if (!withinBudget(next)) {
@@ -832,7 +837,7 @@ function renderBrief(answer, requireAll) {
     out = next;
   }
   if (!out.includes('\n') && (!data.weak || data.confidence === 'exact' || data.confidence === 'strong'))
-    return answer.taskId + ' ' + data.route + ' weak';
+    return answer.taskId + ' ' + data.route + ' weak' + marker;
   if (data.recovery) {
     const { unmatchedTerms, candidates } = data.recovery;
     const append = (label, value) => {

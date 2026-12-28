@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { episodeHookCommand, install, updateInstallation, updateSkills, doctor, rollback } from '../src/setup.mjs';
+import { experimentalMode, episodeHookCommand, install, updateInstallation, updateSkills, doctor, rollback } from '../src/setup.mjs';
 
 const projectId = '8e68aeb1-3a40-454f-a74d-672307e12a37';
 const workspaceId = '411212ef-b143-4cba-8411-5a7d48b616de';
@@ -518,15 +518,43 @@ test('project updates preserve configuration, select skills locally and revert c
   const config = experimental => JSON.stringify({ project_id: projectId, experimental, custom: { preserve: true } });
   await writeFile(file, config(true));
   await install(f.root, f.input, f.options);
-  assert.match(await readFile(skill, 'utf8'), /--compact --brief/);
+  assert.match(await readFile(skill, 'utf8'), /--client HOST --compact --brief/);
   assert.equal(await readFile(file, 'utf8'), config(true));
   assert.match(await readFile(guide, 'utf8'), /expectedGlobalVersionToken/);
   for (const value of [false, 'true', true, undefined]) {
     await writeFile(file, config(value));
     await updateSkills(f.root, offlineOptions(f));
-    assert.equal((await readFile(skill, 'utf8')).includes('--brief'), value === true);
+    assert.equal((await readFile(skill, 'utf8')).includes('--client HOST --compact --brief'), value === true);
     assert.equal(await readFile(file, 'utf8'), config(value));
     if (value !== true) await assert.rejects(readFile(guide), { code: 'ENOENT' });
   }
   assert.equal(f.calls.exchange, 1);
+});
+
+test('experimental mode checks the installed project entry after each toggle without changing it', async t => {
+  const f = await fixture(t);
+  await install(f.root, f.input, f.options);
+  const mode = action => experimentalMode(f.root, action, f.storageDir);
+  const file = join(f.root, '.agents/skills/foundocs/SKILL.md');
+  const standard = await readFile(file, 'utf8');
+  assert.equal((await mode('status')).skills.status, 'synced');
+  const enabled = await mode('on');
+  assert.equal(enabled.skills.status, 'mismatch');
+  assert.deepEqual(enabled.skills.installed, [{ path: '.agents/skills/foundocs/SKILL.md', template: 'standard', clients: ['codex'] }]);
+  assert.equal(enabled.next, 'foundocs update-skills --root ROOT');
+  assert.deepEqual(await mode('status'), { ...enabled, changed: false });
+  assert.deepEqual(await mode('on'), { ...enabled, changed: false });
+  assert.equal(await readFile(file, 'utf8'), standard);
+  await updateSkills(f.root, offlineOptions(f));
+  assert.equal((await mode('status')).skills.status, 'synced');
+  const disabled = await mode('off');
+  assert.equal(disabled.skills.status, 'mismatch');
+  assert.equal(disabled.skills.installed[0].template, 'experimental');
+  assert.equal(disabled.next, enabled.next);
+  await writeFile(file, standard + 'User notes');
+  const edited = await mode('on');
+  assert.equal(edited.skills.status, 'unknown');
+  assert.equal(edited.next, undefined);
+  await rm(file);
+  assert.equal((await mode('status')).skills, undefined);
 });

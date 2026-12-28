@@ -660,7 +660,63 @@ function editBooleanField(text, fieldName, next) {
   return text.slice(0, offset) + ',' + indent + JSON.stringify(fieldName) + ': ' + next + text.slice(offset);
 }
 
-async function toggleBooleanBinding(rootPath, action, { field, label, reader }) {
+export const boundSkillsDirectory = (dir, client, root) =>
+  join(dir, 'skills-' + (isNeutralClient(client) ? 'neutral' : client) + '-' + digest(root));
+
+// Compare exact shipped entries, including the two rendered 0.7.27 entries.
+// A matching command alone is insufficient: the user may have edited the surrounding guide.
+function entryTemplate(text) {
+  const hash = digest(text);
+  if (hash === 'ae46a6a02d16f77b2d293232bd5167ddc2629904301c8865e1480a079a26d9d3') return 'standard';
+  if (hash === '97793d39c2ba1b3180f876f3628284e9d6d810d5410f007035f4045f79b4ddbd') return 'experimental';
+  for (const [template, base] of [['standard', 'skills'], ['experimental', 'templates/experimental']]) {
+    const source = assetText(base + '/foundocs/SKILL.md');
+    if (text === source.replaceAll('{{CLI_VERSION}}', PACKAGE_VERSION)) return template;
+  }
+  return 'unknown';
+}
+
+async function skillStatus(root, binding, storageDir) {
+  const expected = experimentalSearch(binding) ? 'experimental' : 'standard';
+  const installed = [];
+  // Inspect each physical file once. Shared directories do not prove both clients installed it.
+  for (const prefix of new Set(Object.values(clientSkillRoots))) {
+    const name = prefix + '/skills/foundocs/SKILL.md';
+    const path = join(root, name);
+    let text;
+    try {
+      await safeParent(root, path);
+      text = await textFile(path);
+    } catch { continue; }
+    if (text === null) continue;
+    installed.push({ path: name, template: entryTemplate(text) });
+  }
+  if (!installed.length) return {};
+
+  // A client name requires a receipt. Unregistered copies can still be identified by path.
+  try {
+    const base = await storageBase({ storageDir }, root);
+    const local = join(base, 'projects', digest(root));
+    const manifest = binding.workspace_id ? null : JSON.parse(await textFile(join(local, 'installation.json')));
+    const clients = binding.workspace_id ? Object.keys(clientSkillRoots) :
+      manifest?.root === root && manifest.projectId === binding.project_id ? [manifest.client] : [];
+    for (const client of clients) {
+      // Global neutral clients share both the directory and the receipt.
+      if (!isClient(client) || (binding.workspace_id && isNeutralClient(client))) continue;
+      const entry = installed.find(item => item.path.startsWith(clientSkillRoots[client] + '/'));
+      if (!entry) continue;
+      const dir = binding.workspace_id ? boundSkillsDirectory(join(base, 'global'), client, root) : local;
+      const receipt = JSON.parse(await textFile(join(dir, 'skills.json')));
+      if (receipt?.root === root && receipt.files?.[entry.path]) (entry.clients ??= []).push(client);
+    }
+  } catch { /* Private installation metadata is optional for a mode toggle. */ }
+  const mismatch = installed.some(e => e.template !== 'unknown' && e.template !== expected);
+  const status = mismatch ? 'mismatch' : installed.some(e => e.template === 'unknown') ? 'unknown' : 'synced';
+  return { skills: { status, expected, installed },
+    ...(mismatch && { next: 'foundocs update-skills --root ROOT' + (binding.workspace_id ? ' --client CLIENT' : '') }) };
+}
+
+async function toggleBooleanBinding(rootPath, action, { field, label, reader, details }) {
   if (!['on', 'off', 'status'].includes(action)) fail('input', `Invalid ${label} mode.`);
   const root = await canonicalRoot(rootPath);
   const path = join(root, 'foundocs.json');
@@ -671,9 +727,11 @@ async function toggleBooleanBinding(rootPath, action, { field, label, reader }) 
     if (typeof binding.project_id !== 'string' || !UUID.test(binding.project_id)) {
       fail('preflight', 'A valid project_id is required in foundocs.json.');
     }
+    const result = async changed => ({ ok: true, [field]: reader(binding), changed,
+      ...await details?.(root, binding) });
     const next = action === 'on';
     if (action === 'status' || binding[field] === next) {
-      return { ok: true, [field]: reader(binding), changed: false };
+      return result(false);
     }
     const content = editBooleanField(text, field, next);
     if (Buffer.byteLength(content) > 2 * 1024 * 1024 || parseJson(content, path)[field] !== next) {
@@ -682,13 +740,15 @@ async function toggleBooleanBinding(rootPath, action, { field, label, reader }) 
     const mode = (await lstat(path)).mode & 0o777;
     if (await textFile(path) !== text) fail('preflight', 'foundocs.json changed. Retry the command.');
     await atomicWrite(path, content, mode);
-    return { ok: true, [field]: next, changed: true };
+    binding[field] = next;
+    return result(true);
   }
   return action === 'status' ? run() : withFileLock(path + '.lock', run);
 }
 
-export async function experimentalMode(rootPath, action) {
-  return toggleBooleanBinding(rootPath, action, { field: 'experimental', label: 'experimental', reader: experimentalSearch });
+export async function experimentalMode(rootPath, action, storageDir) {
+  return toggleBooleanBinding(rootPath, action, { field: 'experimental', label: 'experimental', reader: experimentalSearch,
+    details: (root, binding) => skillStatus(root, binding, storageDir) });
 }
 
 export async function feedbackMode(rootPath, action) {

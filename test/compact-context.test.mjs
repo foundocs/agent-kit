@@ -29,14 +29,16 @@ function run(question, lex, vector=semantic) {
 test('a strong literal identifier skips embedding and keeps a scoped citation and feedback key', async () => {
   const {data,calls,response}=await run('asBot의 범위는?',lexical('asBot은 한 번만 적용한다.\n무관한 설명'));
   assert.equal(response.taskId,'task');
+  assert.equal(response.search, 'compact keyword');
   assert.equal(calls.length,1);
   assert.deepEqual(data,{route:'keyword',weak:false,items:[
     {path:'docs/guide.md',lines:'4-8',version:7,excerpt:'asBot은 한 번만 적용한다.',retrievalId:'lex'}]});
 });
 
 test('weak search combines both signals, preserving distinct feedback, offsets and shared scope',async()=>{
-  const {data,calls}=await run('계정 재가입',lexical('계정 삭제 절차','weak: competing documents'));
+  const {data,calls,response}=await run('계정 재가입',lexical('계정 삭제 절차','weak: competing documents'));
   assert.deepEqual(calls.map(([name])=>name),['explore_docs','semantic_search_docs']);
+  assert.equal(response.search, 'compact hybrid');
   assert.equal(data.route,'hybrid');
   assert.deepEqual(data.items.map(i=>i.retrievalId),['sem','lex']);
   assert.equal(data.items[0].path,'shared/docs/other.md');
@@ -80,6 +82,7 @@ test('bound long Unicode output and disclose truncation',async()=>{
 test('no accidental duplication of identical passages and no semantic requirement',async()=>{
   const {data}=await run('계정',lexical(semantic.structuredContent.data.items[0].excerpt,'weak'));
   assert.equal(data.items.length,1);
+  assert.equal((await run('q',null)).response.search,'compact semantic');
   assert.equal((await run('q',null)).data.route,'semantic');
 });
 

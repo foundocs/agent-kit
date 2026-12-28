@@ -116,3 +116,24 @@ test('CLI reports invalid arguments without echoing private values', async () =>
     });
   }
 });
+
+test('mode reports actual skill paths once across shared client roots and ignores missing entries', async t => {
+  const { root, file, mode } = await fixture(t);
+  await writeFile(file, JSON.stringify({ project_id: id, workspace_id: id }));
+  for (const client of ['gemini', 'claude', 'generic']) {
+    const entry = skillAssets(client, client === 'claude').find(a => a.name.endsWith('/foundocs/SKILL.md'));
+    await mkdir(join(root, clientSkillRoots[client], 'skills/foundocs'), { recursive: true });
+    await writeFile(join(root, entry.name), entry.content);
+  }
+  const result = await mode('on');
+  assert.equal(result.skills.status, 'mismatch');
+  assert.equal(result.next, 'foundocs update-skills --root ROOT --client CLIENT');
+  assert.deepEqual(result.skills.installed, [
+    { path: '.agents/skills/foundocs/SKILL.md', template: 'standard' },
+    { path: '.claude/skills/foundocs/SKILL.md', template: 'experimental' },
+    { path: '.foundocs/skills/foundocs/SKILL.md', template: 'standard' },
+  ]);
+  assert.deepEqual(await projectTools('feedback', ['on', '--root', root]), {
+    ok: true, enable_feedback: true, changed: true,
+  });
+});

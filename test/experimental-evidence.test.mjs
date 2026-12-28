@@ -33,7 +33,7 @@ async function search(row, metadata = {}, focus = true, status = 'matched') {
 test('focused anchor inside a verbatim range preserves CRLF, indentation and receipt without a tier', async () => {
   const { data, brief } = await search({ ...hit, startLine: 7, endLine: 9 });
   assert.deepEqual(data.items, [{ path, version: 7, lines: '7-9', excerpt: text, retrievalId: 'feedback' }]);
-  assert.equal(brief, 'task keyword\n"docs/guide.md"@7:7-9 ' + JSON.stringify(text));
+  assert.equal(brief, 'task keyword [ranked focus]\n"docs/guide.md"@7:7-9 ' + JSON.stringify(text));
 });
 
 test('exact and strong evidence use endLine or a matching citation without fallback or summary', async () => {
@@ -43,7 +43,7 @@ test('exact and strong evidence use endLine or a matching citation without fallb
     }, false, 'weak');
     assert.equal(data.confidence, confidence);
     assert.equal(data.weak, false);
-    assert.equal(brief, 'task keyword ' + confidence + '\n"docs/guide.md"@7:8-10 ' + JSON.stringify(text));
+    assert.equal(brief, 'task keyword ' + confidence + ' [ranked]\n"docs/guide.md"@7:8-10 ' + JSON.stringify(text));
   }
 });
 
@@ -56,16 +56,16 @@ test('partial and empty results show bounded navigation hints separately from ev
     assert.equal(data.weak, true);
     assert.equal(data.items.length, row ? 1 : 0);
     assert.deepEqual(data.recovery, { unmatchedTerms: ['locked'], candidates: [{ path, outline }] });
-    assert.ok(brief.startsWith('task keyword weak ' + confidence + '\n'));
+    assert.ok(brief.startsWith('task keyword weak ' + confidence + ' [ranked focus]\n'));
     assert.ok(brief.endsWith('unmatched ["locked"]\ncandidate ' + JSON.stringify({ path, outline })));
   }
 });
 
-test('legacy single-line output stays byte-identical and unrelated citations cannot change its range', async () => {
+test('legacy single-line citation stays byte-identical and unrelated citations cannot change its range', async () => {
   const row = { path, score: 1, line: 8, text: 'Retention' };
   for (const metadata of [{}, { citations: [{ path, version: 6, line: 8, endLine: 20 }] }]) {
     const { brief, data } = await search(row, metadata);
-    assert.equal(brief, 'task keyword\n"docs/guide.md"@7:8 "Retention"');
+    assert.equal(brief, 'task keyword [ranked focus]\n"docs/guide.md"@7:8 "Retention"');
     assert.equal('confidence' in data, false);
     assert.equal('recovery' in data, false);
   }
