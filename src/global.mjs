@@ -305,7 +305,7 @@ export async function bindProject(action, args, options = {}) {
     if (await textFile(configPath) !== previous) fail('The folder binding changed during this request. Review it before retrying.');
     const mode = previous === null ? 0o644 : (await lstat(configPath)).mode & 0o777;
     // Do not carry the previous project's opt-in into a new binding.
-    const { experimental: previousExperiment, ...retained } = binding ?? {};
+    const { experimental: previousExperiment, enable_feedback: previousFeedback, ...retained } = binding ?? {};
     await atomicWrite(configPath, json({ ...retained, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
     await installSkills();
     if (pending) await unlink(journal);
