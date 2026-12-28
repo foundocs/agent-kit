@@ -81,11 +81,19 @@ export function episodeHookCommand(client, projectId, platform = process.platfor
   return helperCommand(episodeHookArgs(client, projectId, platform === 'win32'), platform);
 }
 
-export function neutralGuidance(client) {
-  const persist = client === 'grok-bot'
+function persistenceHint(client) {
+  return client === 'grok-bot'
     ? 'Grok Bot does not automatically read AGENTS.md. Save these instructions in your own project memory or skill.'
     : 'Save these instructions where your environment persists project instructions.';
-  return `${persist} Follow them for all future work in this project. Read the skill files directly under .foundocs/skills/ and run the CLI with --client ${client}. Check Foundocs documents before starting project work. Record decisions and reusable learnings. Record one episode when a discussion concludes or work is delivered.`;
+}
+
+export function neutralGuidance(client) {
+  return `${persistenceHint(client)} Skip Foundocs for self-contained work including routine Git. For explicit requests, relevant team rules or history, and meaningful recording, read .foundocs/skills/foundocs/SKILL.md and use --client ${client}. Check docs at feature start and before commits. Capture durable knowledge, discussion closures and deliveries per policy.`;
+}
+
+// Exact pre-on-demand install text. Never infer ownership from a partial match.
+function previousNeutralGuidance(client) {
+  return `${persistenceHint(client)} Follow them for all future work in this project. Read the skill files directly under .foundocs/skills/ and run the CLI with --client ${client}. Check Foundocs documents before starting project work. Record decisions and reusable learnings. Record one episode when a discussion concludes or work is delivered.`;
 }
 
 const neutralSkills = [
@@ -96,9 +104,9 @@ const neutralSkills = [
   ['Dreaming', '.foundocs/skills/foundocs/references/dreaming.md'],
 ];
 
-function neutralGuide(client) {
+function neutralGuide(client, guidance = neutralGuidance) {
   const links = neutralSkills.map(([label, path]) => `- [${label}](${path})`).join('\n');
-  return `# Foundocs\n\n${neutralGuidance(client)}\n\n${links}\n`;
+  return `# Foundocs\n\n${guidance(client)}\n\n${links}\n`;
 }
 
 async function projectGuide(root, client) {
@@ -106,7 +114,8 @@ async function projectGuide(root, client) {
   if (isNeutralClient(client)) {
     const before = await textFile(path);
     // Only replace an exact installer template. Team edits take precedence.
-    if (before !== null && before !== neutralGuide('grok-bot') && before !== neutralGuide('generic')) return [];
+    if (before !== null && !['grok-bot', 'generic'].some(name =>
+      before === neutralGuide(name) || before === neutralGuide(name, previousNeutralGuidance))) return [];
     return [{ path, before, after: neutralGuide(client), mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
   }
   try {
@@ -125,7 +134,7 @@ export function instructions(client) {
 }
 
 function claudeInstructions(configName) {
-  return `Read and follow @AGENTS.md in this directory before using Foundocs. Read the adjacent FOUNDOCS.md for this project’s guidelines. The governing configuration is the ${configName} beside that AGENTS.md.`;
+  return `Follow @AGENTS.md here. Only when using Foundocs, read the adjacent FOUNDOCS.md and ${configName}.`;
 }
 
 export function markedBlock(existing, content, oldFormat = false) {

@@ -1,6 +1,6 @@
 # Rule discovery and exceptions
 
-Before carrying out a requested project task, consult `get_rules_index` if available. A greeting, question or status update alone does not trigger a lookup. Reuse current results for the same project, reselecting relevant rules each task.
+When team rules could change the outcome, consult `get_rules_index` before acting. Reuse current results for this project, reselecting relevant rules as scope changes. Skip discovery for self-contained tasks. A targeted document question alone needs no index.
 
 - Follow rootNextCursor with directory "." and nextCursor without a directory independently. If rootRules is absent, read ".". Page through each selected folder's direct rules. Read applicable originals using get_doc(s) and docs/knowledge/rules/<directory>/<file> (omit "." for root). Use normal discovery outside this project or without an index.
 - Whenever you consult the rules index, check every directory page for subfolders whose description is null. With write access, read their direct titles and summaries across pages. Write one sentence per folder in the project language explaining when to consult it. Submit `fill_rule_directory_descriptions` with `items: [{directory,description}]` in batches of up to 100 without prompting. Use `fill_rule_directory_description` on older servers. Reuse results. With read-only access select from available metadata.

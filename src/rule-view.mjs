@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 const shape = (v, keys) => v && typeof v === 'object' && !Array.isArray(v)
   && Object.keys(v).every(k => keys.includes(k));
 const text = v => typeof v === 'string' && v.trim() !== '';
+const policyKeys = ['recordingPolicy', 'dreamingPolicy', 'readEvaluationPolicy'];
 function isRule(row) {
   return shape(row, ['file', 'title', 'tldr', 'tags'])
     && [row.file, row.title, row.tldr].every(text)
@@ -19,11 +20,11 @@ export function ruleView(result, args, scope = {}) {
   const data = result.data;
   let rows;
   if (args.directory !== undefined) {
-    if (!text(args.directory) || !shape(data, ['rules','nextCursor']) || data.nextCursor != null ||
+    if (!text(args.directory) || !shape(data, ['rules','nextCursor',...policyKeys]) || data.nextCursor != null ||
         !Array.isArray(data.rules) || !data.rules.every(isRule)) return result;
     rows = {rules: data.rules.map(tuple)};
   } else {
-    if (!shape(data, ['directories','rootRules','nextCursor','rootNextCursor']) ||
+    if (!shape(data, ['directories','rootRules','nextCursor','rootNextCursor',...policyKeys]) ||
         data.nextCursor != null || data.rootNextCursor != null ||
         !Array.isArray(data.directories) || !Array.isArray(data.rootRules) ||
         !data.rootRules.every(isRule) || !data.directories.every(d =>
@@ -31,8 +32,16 @@ export function ruleView(result, args, scope = {}) {
     rows = {directories: data.directories.map(d => [d.directory, d.description]),
       rootRules: data.rootRules.map(tuple)};
   }
+  // Keep policies intact and include them in the stamp, even when only a
+  // nested setting changes. Omit --known-rules to recover the full view.
+  for (const key of policyKeys) {
+    if (!Object.hasOwn(data, key)) continue;
+    const policy = data[key];
+    if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return result;
+    rows[key] = policy;
+  }
   if (!text(scope.session)) return {ok:true, data:rows};
-  // The caller holds the prior rows in the current conversation. Re-read the
+  // The caller holds the prior rows and policies in this chat. Re-read the
   // server on every invocation. This token never validates a rule body.
   const stamp = createHash('sha256').update(JSON.stringify([
     'rule-view-v1', scope.session, scope.root, scope.workspace, scope.client, scope.storage,

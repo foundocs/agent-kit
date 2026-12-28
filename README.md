@@ -53,7 +53,7 @@ For a fresh 0.7.13 installation, check the generated settings below. Keep the in
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
 - **Gemini CLI / Antigravity:** Use the CLI only. Load `.agents/skills/foundocs/SKILL.md` and use `--client gemini`.
-- **Grok Bot / Others (기타):** Use the CLI only with `--client grok-bot` or `--client generic`. Read `skills.paths` directly under `.foundocs/skills/`. The installer leaves host configuration, hooks and host instruction files alone. Grok Bot does not automatically read `AGENTS.md`. Save `skills.next` in the agent’s persistent project memory or skill. Check Foundocs documents first, record decisions and reusable learnings, and record one episode when a discussion concludes or work is delivered.
+- **Grok Bot / Others (기타):** Use the CLI only with `--client grok-bot` or `--client generic`. Read `skills.paths` directly under `.foundocs/skills/`. The installer leaves host configuration, hooks and host instruction files alone. Grok Bot does not automatically read `AGENTS.md`. Save `skills.next` in the agent’s persistent project memory or skill. Consult project documents when needed. Follow the recording policy for durable decisions, lessons, discussion closures and deliveries.
 
 For CLI clients, run the returned `cliPath` with `cliArgs` once to verify the connection. Use the literal absolute executable and project paths as separate arguments. The examples below use a sample home and project. Substitute the paths and version from your installation. Use the matching client and bound project UUID.
 
@@ -85,6 +85,15 @@ Workspace registrations are separate per client. Read the private workspace skil
 
 ## Use an existing connection
 
+A linked folder does not require a startup query. The installed instructions ask the agent to decide from the request and existing context first.
+
+- For a greeting, a status recap from this chat, a routine Git pull or a question answered by the local code, skip Foundocs skills, configuration reads, calls, update checks and routine logging.
+- For a specific document or missing fact, go straight to the relevant read or search. Reuse current results from the same project.
+- If team rules can affect a change or review, check applicable rules before acting. Request a project overview only for broader context. Reassess if a local task grows into project work.
+- Explicit requests and meaningful recording still apply. Follow server policies and local opt-outs for durable knowledge, discussions, feature documentation, pre-commit review and delivery.
+
+The managed MCP bridge can initialize locally. A host that lists tools at startup still fetches remote schemas for a bound project. Tool discovery does not read project content or check npm. Existing installations need updated skills and runtime, then a new chat and MCP reconnect where applicable.
+
 ```sh
 "/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.13 doctor --root "/work/project"
 "/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.13 context --root "/work/project" --client codex "How does this project handle releases?"
@@ -112,14 +121,14 @@ When enabled and supported by the server, `context` returns short cited JSON. Ad
 
 For opted-in projects, `call --compact` trims preview and index-v2 metadata and removes redundant project fields on document reads. Use the default JSON for complete records and scripts. Existing commands, writes and the JavaScript API keep their contracts.
 
-For an opted-in project, `call --rules` reads the root rules index with the same project binding. Run it separately from `context`. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
+When rules are needed in an opted-in project, `call --rules` reads the root rules index independently of `context`. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
 
 ```sh
 npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID"
 npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID" --known-rules "$STAMP"
 ```
 
-Only send the stamp while the previous rows are available. `data.unchanged` means the index matches. It says nothing about rule bodies. If context was lost, omit the stamp to recover the rows. Each directory is a pair of name and description. Each rule lists file, title, summary and optionally tags. For a folder, use `call --compact --name get_rules_index` with its usual JSON and a separate stamp. Pagination, missing descriptions, legacy responses, errors and unknown fields retain their original shape. No rule data is cached on disk by this command.
+Only send the stamp while the previous rows and server policies are available. `data.unchanged` means both match. A policy change returns the new view with its policies intact. It says nothing about rule bodies. If context was lost, omit the stamp to recover the rows. Each directory is a pair of name and description. Each rule lists file, title, summary and optionally tags. For a folder, use `call --compact --name get_rules_index` with its usual JSON and a separate stamp. Pagination, missing descriptions, legacy responses, errors and unknown fields retain their original shape. No rule data is cached on disk by this command.
 
 Use `--client gemini` for Gemini CLI and Antigravity. The installed skill includes the pinned launcher command for `context`, `tools`, `call`, `experimental`, `doctor`, `initial-import` and `episode record`. Use the installed `foundocs-initial-import` skill to review an import. On Windows, invoke the returned `foundocs.ps1` with PowerShell’s call operator. The launcher uses the Node executable selected at install time. If that Node is removed, run the pinned package’s `update --root` using an installed Node (for a global install, run `workspace update` with its original client and storage). Short, non-sensitive tool inputs can use `--json`; use stdin for large or sensitive JSON. `call --session-id UUID` checks for an update on first use, with any notice on stderr. Run `npx foundocs --help` for all commands.
 

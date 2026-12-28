@@ -122,8 +122,8 @@ for (const client of ['codex', 'claude', 'gemini']) {
     const teamGuide = join(f.root, 'FOUNDOCS.md');
     assert.equal(await readFile(teamGuide, 'utf8'), '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n');
     await writeFile(teamGuide, 'Our own rules\r\n');
-    assert.match(guidance, /Before requested project work/);
-    assert.match(guidance, /Before the completion reply.*missing decisions, learnings and the delivery episode/);
+    assert.match(guidance, /Skip Foundocs for self-contained work/);
+    assert.match(guidance, /Capture substantive discussions at closure.*episode.*local handoff/);
     for (const name of ['foundocs', 'foundocs-capture-knowledge', 'foundocs-capture-episode']) {
       const relative = `${prefix}/skills/${name}/SKILL.md`;
       assert.ok(guidance.includes(`(${relative})`));

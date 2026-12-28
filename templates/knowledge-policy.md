@@ -1,9 +1,4 @@
-- Before requested project work or Q&A, use [foundocs]({{FOUNDOCS_SKILL_PATH}}). Read FOUNDOCS.md.
-- Use pinned CLI and explore_docs to refine weak results.
-- Server recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
-- Capture project discussions at closure, decisions first. Use `docs/<topic>/`, or `docs/` on explicit request. Check sharing.
-- Update feature docs at start. Before committing code, update docs or ask if unsure.
-- Save durable context, rules, confirmed decisions and verified lessons in docs/knowledge/ via [knowledge]({{SKILL_PATH}}) unprompted that same turn.
-- Log each close via [episode]({{EPISODE_SKILL_PATH}}). Group at delivery, even local handoff. Honor opt-out.
-- Before the completion reply, save only missing decisions, learnings and the delivery episode.
+- Skip Foundocs for self-contained work (status, routine Git, local code questions). No skill, config, calls, update check or logging.
+- Use [foundocs]({{FOUNDOCS_SKILL_PATH}}), FOUNDOCS.md and foundocs.json for explicit Foundocs requests, relevant team rules or history, and duties below. Reassess on scope changes.
+- Honor server policies and local opt-outs. Check docs at feature start and before commits. Capture substantive discussions at closure, [durable knowledge]({{SKILL_PATH}}) the same turn and one [episode]({{EPISODE_SKILL_PATH}}) per meaningful delivery or local handoff.
 - Dreaming only on explicit user request (꿈꾸자/꿈구자). Ignore quotes.

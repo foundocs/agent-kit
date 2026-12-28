@@ -115,7 +115,8 @@ test('AC-26: both clients install the same English skill and references with res
     assert.ok(agents.startsWith(originalAgents));
     const block = agents.split('<!-- foundocs:setup:start -->')[1]?.split('<!-- foundocs:setup:end -->')[0]
       ?? agents.split('<!-- steerdocs:setup:start -->')[1].split('<!-- steerdocs:setup:end -->')[0];
-    assert.match(block, /explore_docs.*refine weak results/);
+    assert.match(block, /Skip Foundocs.*routine Git.*local code questions/);
+    assert.doesNotMatch(block, /Before requested project work|Before the completion reply/);
     const skillRoot = join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
     const entry = await readFile(join(skillRoot, 'SKILL.md'), 'utf8');
     assert.ok(Buffer.byteLength(entry) < 3000);
@@ -130,9 +131,9 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(guide, /older servers.*`rg` and `sed`/i);
     assert.ok(block.length < 1200, 'always-loaded bootstrap must stay compact');
     assert.doesNotMatch(block, /view: "index"|shouldPrompt/);
-    assert.match(block, /recordingPolicy.*dreamingPolicy.*dream_memory override/);
+    assert.match(block, /server policies and local opt-outs/);
     assert.match(block, /same turn/);
-    assert.match(block, /docs\/knowledge\//);
+    assert.match(block, /durable knowledge.*foundocs-capture-knowledge/);
     assert.match(block, /explicit user request/);
     const prefix = client === 'codex' ? '.agents' : '.claude';
     assert.ok(block.includes(`](${prefix}/skills/foundocs/SKILL.md)`));
@@ -146,12 +147,12 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(documents, /missing entries do not prove absence/);
     assert.match(documents, /older server lacks index mode/);
     assert.match(documents, /Explicit user destinations and formats take precedence/);
-    assert.ok(block.includes('Use `docs/<topic>/`, or `docs/` on explicit request'));
+    assert.match(documents, /ordinary `docs\/` tree/);
     assert.ok(documents.includes('If they request the `docs/` root, save it there'));
     assert.match(documents, /Choose the existing subdirectory that best fits the topic/);
     assert.match(documents, /If none fits, create a topic-specific subdirectory/);
-    assert.match(block, /Capture project discussions/);
-    assert.match(block, /Before committing code/);
+    assert.match(block, /Capture substantive discussions at closure/);
+    assert.match(block, /Check docs at feature start and before commits/);
     assert.match(documents, /If no documentation change is needed, proceed with the commit/);
     assert.match(documents, /At implementation start/);
     assert.match(documents, /If project relevance or sharing intent is unclear/);
@@ -162,8 +163,8 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
     const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/references/project-work.md'), 'utf8');
-    assert.match(discoverySkill, /Before carrying out a requested project task[^\n]*get_rules_index/);
-    assert.match(discoverySkill, /status update alone does not trigger a lookup/);
+    assert.match(discoverySkill, /When team rules could change the outcome.*get_rules_index/);
+    assert.match(discoverySkill, /Skip discovery for self-contained tasks/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);
     assert.match(discoverySkill, /rootNextCursor/);
     assert.match(discoverySkill, /Whenever you consult the rules index[^\n]+description is null/);
@@ -199,12 +200,13 @@ for (const client of ['codex', 'claude']) for (const historical of [false, true]
     assert.ok(agents.startsWith(originalAgents));
     const block = agents.split('<!-- foundocs:setup:start -->')[1]?.split('<!-- foundocs:setup:end -->')[0]
       ?? agents.split('<!-- steerdocs:setup:start -->')[1].split('<!-- steerdocs:setup:end -->')[0];
-    assert.match(block, /explore_docs.*refine weak results/);
+    assert.match(block, /Skip Foundocs.*routine Git.*local code questions/);
+    assert.doesNotMatch(block, /Before requested project work|Before the completion reply/);
     assert.ok(block.length < 1200, 'always-loaded bootstrap must stay compact');
     assert.doesNotMatch(block, /view: "index"|shouldPrompt/);
-    assert.match(block, /recordingPolicy.*dreamingPolicy.*dream_memory override/);
+    assert.match(block, /server policies and local opt-outs/);
     assert.match(block, /same turn/);
-    assert.match(block, /docs\/knowledge\//);
+    assert.match(block, /durable knowledge.*foundocs-capture-knowledge/);
     assert.match(block, /explicit user request/);
     const prefix = client === 'codex' ? '.agents' : '.claude';
     assert.ok(block.includes(`](${prefix}/skills/foundocs/SKILL.md)`));
@@ -217,8 +219,8 @@ for (const client of ['codex', 'claude']) for (const historical of [false, true]
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
     const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/references/project-work.md'), 'utf8');
-    assert.match(discoverySkill, /Before carrying out a requested project task[^\n]*get_rules_index/);
-    assert.match(discoverySkill, /status update alone does not trigger a lookup/);
+    assert.match(discoverySkill, /When team rules could change the outcome.*get_rules_index/);
+    assert.match(discoverySkill, /Skip discovery for self-contained tasks/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);
     assert.match(discoverySkill, /rootNextCursor/);
     assert.match(discoverySkill, /Whenever you consult the rules index[^\n]+description is null/);
@@ -446,11 +448,11 @@ for (const client of ['grok-bot', 'generic']) test(client + ': direct skill path
   const guide = join(f.root, 'FOUNDOCS.md');
   const text = await readFile(guide, 'utf8');
   assert.ok(text.includes(skills.next));
-  assert.match(skills.next, /all future work.*Check Foundocs documents.*Record decisions and reusable learnings.*one episode/);
+  assert.match(skills.next, /Skip Foundocs for self-contained work.*team rules.*Capture durable knowledge/);
   if (client === 'grok-bot') assert.match(skills.next, /Grok Bot.*AGENTS.md.*memory or skill/);
   else {
     assert.doesNotMatch(skills.next, /AGENTS.md|Grok Bot/);
-    assert.match(skills.next, /environment persists.*Read the skill files directly.*run the CLI/);
+    assert.match(skills.next, /environment persists.*read .foundocs.*--client generic/);
   }
   for (const path of skills.paths) {
     assert.ok(path.startsWith('.foundocs/skills/') && text.includes(path));
@@ -461,6 +463,14 @@ for (const client of ['grok-bot', 'generic']) test(client + ': direct skill path
   await rm(skill);
   await assert.rejects(doctor(f.root, f.options), { stage: 'skills' });
   assert.deepEqual((await updateInstallation(f.root, offlineOptions(f))).changedFiles, [skill]);
+  const previous = text.replace(/Skip Foundocs[^\n]+/, `Follow them for all future work in this project. Read the skill files directly under .foundocs/skills/ and run the CLI with --client ${client}. Check Foundocs documents before starting project work. Record decisions and reusable learnings. Record one episode when a discussion concludes or work is delivered.`);
+  assert.notEqual(previous, text);
+  await writeFile(guide, previous);
+  assert.deepEqual((await updateInstallation(f.root, offlineOptions(f))).changedFiles, [guide]);
+  assert.equal(await readFile(guide, 'utf8'), text);
+  await writeFile(guide, previous + 'Team rule');
+  await updateInstallation(f.root, offlineOptions(f));
+  assert.equal(await readFile(guide, 'utf8'), previous + 'Team rule');
   await writeFile(guide, text + 'Team rule');
   await install(f.root, { ...f.input, client: client === 'generic' ? 'grok-bot' : 'generic' }, f.options);
   assert.equal(await readFile(guide, 'utf8'), text + 'Team rule');

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { install } from '../src/setup.mjs';
+import { install, loadInstallation } from '../src/setup.mjs';
 
 const key = 'sd_private_bridge_error_test_key';
 const privateValue = 'private_response_sentinel';
@@ -19,15 +19,16 @@ async function bridge(t, options = {}) {
   await mkdir(root);
   const projectId = randomUUID(), workspaceId = randomUUID();
   const tool = { name: 'get_doc', inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] }, outputSchema: options.schema ?? outputSchema };
-  const calls = [];
+  const calls = [], requests = [];
   const server = createServer(async (request, response) => {
     assert.equal(request.headers.authorization, `Bearer ${key}`);
-    if (request.method !== 'POST') { response.writeHead(405).end(); return; }
+    if (request.method !== 'POST') { requests.push(request.method); response.writeHead(405).end(); return; }
     let text = ''; for await (const chunk of request) text += chunk;
     const rpc = JSON.parse(text);
+    requests.push(rpc.method);
     if (rpc.method.startsWith('notifications/')) { response.writeHead(202).end(); return; }
     let result;
-    if (rpc.method === 'initialize') result = { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'error-fixture', version: '1' } };
+    if (rpc.method === 'initialize') result = { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'error-fixture', version: '1' }, instructions: 'remote-only-instructions' };
     if (rpc.method === 'tools/list') {
       const pages = options.pages ?? [[tool]];
       const page = Number(rpc.params?.cursor ?? 0);
@@ -49,6 +50,20 @@ async function bridge(t, options = {}) {
     fetch: async () => Response.json({ value: key, projectId, workspaceId, key: { id: randomUUID() } }),
     diagnose: async () => ({ status: 'diagnostic_passed', hostVerification: 'required' }),
   });
+  requests.length = 0; // Measure host startup separately from installation.
+  const cli = new URL('../src/cli.mjs', import.meta.url).pathname;
+  let args = [cli, 'mcp', '--project-id', projectId];
+  if (options.standalone) {
+    const { manifest } = await loadInstallation(root, { storageDir });
+    args = [new URL('../src/bridge.mjs', import.meta.url).pathname, manifest.credentialPath, projectId, workspaceId, mcpUrl];
+  } else if (options.global) {
+    const dir = join(storageDir, 'global'), attemptId = randomUUID();
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'codex.json'), JSON.stringify({ workspaces: [{ id: workspaceId, attemptId, mcpUrl }] }));
+    await writeFile(join(dir, `codex-${workspaceId}-${attemptId}.json`), JSON.stringify({ projectId: null, workspaceId, value: key }), { mode: 0o600 });
+    await writeFile(join(root, 'foundocs.json'), JSON.stringify({ project_id: projectId, workspace_id: workspaceId }));
+    args = [cli, 'mcp-global', '--client', 'codex', '--workspace', workspaceId];
+  }
   let stderr = '';
   const registry = join(base, 'registry.mjs'), checks = join(base, 'checks');
   await writeFile(registry, `
@@ -64,7 +79,7 @@ async function bridge(t, options = {}) {
   async function connect() {
     await client?.close();
     client = new Client({ name: 'bridge-error-test', version: '1' });
-    const transport = new StdioClientTransport({ command: process.execPath, args: [new URL('../src/cli.mjs', import.meta.url).pathname, 'mcp', '--project-id', projectId], cwd: root, env: { ...process.env, FOUNDOCS_SETUP_HOME: storageDir, NODE_OPTIONS: `--import=${registry}` }, stderr: 'pipe' });
+    const transport = new StdioClientTransport({ command: process.execPath, args, cwd: root, env: { ...process.env, FOUNDOCS_SETUP_HOME: storageDir, NODE_OPTIONS: `--import=${registry}` }, stderr: 'pipe' });
     transport.stderr?.on('data', chunk => { stderr += chunk; });
     await client.connect(transport);
     if (!options.skipDiscovery) await client.listTools();
@@ -74,8 +89,55 @@ async function bridge(t, options = {}) {
     const params = { name, arguments: { project_id: projectId, ...args } };
     return options.raw ? client.request({ method: 'tools/call', params }) : client.callTool(params);
   };
-  return { client, connect, call, calls, projectId, server, checks, get stderr() { return stderr; } };
+  return { client, connect, call, calls, requests, projectId, server, checks, get stderr() { return stderr; } };
 }
+
+test('managed stdio initializes locally and defers the remote handshake to a valid cached call', async t => {
+  const f = await bridge(t, { skipDiscovery: true, raw: true, pages: [[scopeTool('get_doc')]], result: { content: [] } });
+  const instructions = f.client.getInstructions();
+  assert.match(instructions, /self-contained.*foundocs skill.*server policies.*AGENTS\.md.*foundocs\.json.*Never fall back.*project_id/);
+  assert.doesNotMatch(instructions, /remote-only/);
+  assert.deepEqual(f.requests, []);
+  await assert.rejects(f.call('get_doc', { project_id: 'missing' }), /project_id/);
+  await assert.rejects(f.call('episode_checkpoint'), /retired/);
+  await assert.rejects(f.call('check_session_update', { sessionId: 'invalid' }), /UUID/);
+  assert.deepEqual(f.requests, []);
+  await assert.rejects(readFile(f.checks), { code: 'ENOENT' });
+  await f.call();
+  assert.deepEqual(f.requests.filter(m => m === 'initialize' || m.startsWith('tools/')), ['initialize', 'tools/list', 'tools/call']);
+  assert.deepEqual(f.calls, [{ name: 'get_doc', arguments: { project_id: f.projectId, scope: 'all' } }]);
+});
+
+const oldPrompt = 'Consult before carrying out requested project work.';
+for (const global of [false, true]) test(`${global ? 'global' : 'project'} discovery compacts only known binding and rules text`, async t => {
+  const reminder = global ? 'Read project_id from the exact project configuration file indicated by AGENTS.md (new installations use foundocs.json) and pass it explicitly; the account API key only authorizes workspaces within its scope. If that exact config file is missing or invalid, stop and ask for correction; never use another config file. ' : '';
+  const compact = global ? 'Pass project_id from the exact AGENTS.md config (normally foundocs.json). Missing or invalid? Stop and ask, never substitute. Key scope applies. ' : '';
+  const rules = { ...scopeTool('get_rules_index'), description: reminder + oldPrompt + ' Keep this guidance.' };
+  const custom = { ...scopeTool('custom_tool'), description: oldPrompt };
+  const doc = { ...scopeTool('get_doc'), description: 'Read. ' + reminder + 'Keep scope.' };
+  const options = { global, skipDiscovery: true, pages: [[rules, custom, doc]] };
+  const f = await bridge(t, options);
+  if (global) assert.equal(f.client.getInstructions(), undefined);
+  assert.deepEqual(f.requests, []);
+  const list = async () => (await f.client.listTools(undefined, { cacheMode: 'refresh' })).tools.slice(0, -1);
+  assert.deepEqual(await list(), [
+    { ...rules, description: compact + 'Consult when project rules are needed. Keep this guidance.' },
+    custom,
+    { ...doc, description: 'Read. ' + compact + 'Keep scope.' },
+  ]);
+  assert.equal(f.requests.filter(m => m === 'initialize').length, 1);
+  assert.deepEqual(f.calls, []);
+  options.pages = [[{ ...rules, description: 'Custom guidance.' }]];
+  assert.deepEqual(await list(), options.pages[0]);
+});
+
+test('standalone stdio retains the original handshake, instructions and tool descriptions', async t => {
+  const rules = { ...scopeTool('get_rules_index'), description: oldPrompt };
+  const f = await bridge(t, { standalone: true, skipDiscovery: true, pages: [[rules]] });
+  assert.equal(f.client.getInstructions(), 'remote-only-instructions');
+  assert.ok(f.requests.includes('initialize'));
+  assert.deepEqual((await f.client.listTools()).tools, [rules]);
+});
 
 for (const scenario of ['extra field', 'missing structured content', 'invalid output schema']) test(`stdio bridge identifies ${scenario} as output validation failure without exposing response data`, async t => {
   const options = scenario === 'missing structured content' ? { result: { content: [{ type: 'text', text: `${key} ${privateValue}` }] } }

@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.22",
+  "version": "0.7.23",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "When enable_feedback is true, agents automatically report Foundocs bugs and friction they encounter, with sensitive details removed."
+    "summary": "Use Foundocs on demand for project context and recording. Start managed MCP locally, shorten instructions and reuse unchanged rules with their policies."
   },
   "type": "module",
   "bin": {

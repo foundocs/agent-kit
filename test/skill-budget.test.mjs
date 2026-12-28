@@ -18,7 +18,7 @@ test('installed entry covers normal rules without the exception guide', () => {
     assert.match(configuration, /onboard --root ROOT --client HOST/);
     assert.match(configuration, /Subagents.*asBot.*client-scoped/);
     assert.match(configuration, /firstAuthorBot.*omitted.*get_episode_revisions/);
-    assert.match(entry, /Run `call --rules --session-id UUID` separately/);
+    assert.match(entry, /If team rules matter, reuse or run `call --rules --session-id UUID`/);
     assert.match(entry, /get_rules_index.*rootRules.*get_docs.*cursors.*null descriptions/);
     assert.match(entry, /explicit user request/);
     assert.match(entry, /weak keyword.*--standard/);
@@ -53,7 +53,7 @@ test('deferred guides and capture skills remain resolvable in every installed la
     for (const name of ['foundocs-capture-knowledge','foundocs-capture-episode']) {
       assert.ok(skill.includes(name) && assets.has(join(base,'..',name,'SKILL.md')));
     }
-    assert.match(skill,/--known-rules STAMP.*index only/);
+    assert.match(skill,/--known-rules STAMP.*visible rows and policies.*index only/);
     assert.match(assets.get(base+'references/configuration.md'),/foundocs\.ps1/);
   }
 });
@@ -88,7 +88,7 @@ for (const preview of [false, true]) {
     const base = '.agents/skills/foundocs/';
     const entry = assets.get(base + 'SKILL.md');
     const lookup = assets.get(base + 'references/lookup.md');
-    assert.ok(encode(entry).length <= (preview ? 520 : 700), 'entry token budget');
+    assert.ok(encode(entry).length <= (preview ? 520 : 580), 'entry token budget');
     assert.ok(encode(lookup).length <= (preview ? 650 : 1150), 'lookup token budget');
     checkReadPolicy(entry, layout);
     checkReadPolicy(lookup, layout);
@@ -122,16 +122,29 @@ function checkPolicy(text, name) {
   assert.match(rule, /episodes\.enabled=false in foundocs\.json or FOUNDOCS_EPISODES=off always disables episodes/, name);
 }
 
-test('AGENTS.md and installed skills prioritize server policy and local episode opt-outs', () => {
+test('the managed prompt gates all Foundocs work before loading policy details', () => {
   for (const client of Object.keys(clientSkillRoots)) {
     const block = instructions(client);
-    assert.ok(block.length < 1200, client);
-    checkPolicy(block, client + ' AGENTS.md');
+    assert.ok(encode(block).length <= 185, client);
+    assert.match(block, /^## Foundocs\s+- Skip Foundocs for self-contained work.*No skill, config, calls, update check or logging/);
+    assert.match(block, /explicit Foundocs requests.*team rules or history.*Reassess/);
+    assert.match(block, /server policies and local opt-outs/);
+    assert.match(block, /feature start and before commits.*durable knowledge.*local handoff/);
+    assert.doesNotMatch(block, /Before requested project work|Before the completion reply|get_rules_index|get_project_context/);
+    for (const preview of [false, true]) {
+      const assets = new Map(skillAssets(client, preview).map(({ name, content }) => [name, content]));
+      const base = clientSkillRoots[client] + '/skills/foundocs/';
+      const entry = assets.get(base + 'SKILL.md');
+      checkPolicy(entry, base);
+      assert.match(entry, /Skip self-contained work.*recording is due/);
+      assert.match(entry, /If team rules.*get_rules_index/);
+      assert.match(assets.get(base + 'references/project-work.md'), /targeted document question alone needs no index/);
+      for (const [,path] of block.matchAll(/\]\(([^)]+)\)/g)) assert.ok(assets.has(path), path);
+    }
   }
   for (const preview of [false, true]) {
     const assets = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
     const paths = ['foundocs-capture-knowledge/SKILL.md', 'foundocs-capture-episode/SKILL.md', 'foundocs/references/dreaming.md'];
-    if (preview) paths.push('foundocs/SKILL.md');
     for (const path of paths) {
       checkPolicy(assets.get('.agents/skills/' + path), (preview ? 'experimental ' : 'standard ') + path);
     }
