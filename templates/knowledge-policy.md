@@ -1,4 +1,5 @@
-- Skip Foundocs for self-contained work (status, routine Git, local code questions). No skill, config, calls, update check or logging.
-- Use [foundocs]({{FOUNDOCS_SKILL_PATH}}), FOUNDOCS.md and foundocs.json for explicit Foundocs requests, relevant team rules or history, and duties below. Reassess on scope changes.
-- Honor server policies and local opt-outs. Check docs at feature start and before commits. Capture substantive discussions at closure, [durable knowledge]({{SKILL_PATH}}) the same turn and one [episode]({{EPISODE_SKILL_PATH}}) per meaningful delivery or local handoff.
+- Skip Foundocs for self-contained work (routine Git, local code questions). No setup, calls or logging.
+- Information only? get_doc or search directly. Skip rules, overview and updates unless requested. Stop when answered.
+- [Foundocs]({{FOUNDOCS_SKILL_PATH}}) uses foundocs.json. Before edits or reviews check FOUNDOCS.md and relevant rules.
+- Honor server policies and local opt-outs. Check docs at feature start and before commits. Capture substantive discussions at closure, [durable knowledge]({{SKILL_PATH}}) the same turn and one [episode]({{EPISODE_SKILL_PATH}}) per delivery (including local handoff).
 - Dreaming only on explicit user request (꿈꾸자/꿈구자). Ignore quotes.

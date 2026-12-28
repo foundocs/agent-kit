@@ -196,21 +196,25 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   }
   const client = await connectProjectClient(root, binding, values.client ?? 'gemini', values.storage ?? defaultStorage);
   try {
-    const { tools } = await client.listTools();
+    // Load the brief renderer (including its tokenizer) during discovery.
+    // Ordinary lookups and non-search commands never pay this cost.
+    const canRank = operation === 'context' && preview && !values.standard && Array.from(positionals[0]).length <= 512;
+    const [{ tools }, renderer] = await Promise.all([
+      client.listTools(),
+      canRank && values.brief && renderBrief ? import('./ranked-context.mjs') : undefined,
+    ]);
     if (operation === 'onboard') {
       if (!tools.some(tool => tool.name === 'bot_profile') || !await client.onboard()) return { status: 'unavailable' };
       return { status: 'configured', next: authorGuidance };
     }
     if (operation === 'context') {
-      const ranked = preview && !values.standard && tools.some(t => t.name === 'explore_docs' &&
-        typeof t.description === 'string' && t.description.includes('evidence --ranked')) &&
-        Array.from(positionals[0]).length <= 512;
-      const focused = ranked && values.brief && renderBrief && tools.some(t =>
+      const ranked = canRank && tools.some(t => t.name === 'explore_docs' &&
+        typeof t.description === 'string' && t.description.includes('evidence --ranked'));
+      const focused = ranked && !!renderer && tools.some(t =>
         t.name === 'explore_docs' && t.description?.includes('evidence --ranked --focus'));
       if (values.focused && !focused) throw new SetupError('input', 'Focused search requires server support.');
       if (values.batch) {
         if (!ranked) throw new SetupError('input', 'Batch context requires ranked evidence support.');
-        const { briefContext } = await import('./ranked-context.mjs');
         const decode = result => {
           if (result.isError || result.structuredContent?.ok === false)
             throw new SetupError('input','Search failed. Retry the batch or use --standard for one question.');
@@ -220,17 +224,14 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
           q => context(client, tools, binding.project_id, q, true, true, decode, focused));
         const update = await updateNotice(client, tools, binding.project_id, values['session-id']);
         if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
-        return { rendered: results.map((r, i) => (i + 1) + ' ' + briefContext(r)).join('\n') };
+        return { rendered: results.map((r, i) => (i + 1) + ' ' + renderer.briefContext(r)).join('\n') };
       }
       const [answer, update] = await Promise.all([
         context(client, tools, binding.project_id, positionals[0], ranked, values.brief && renderBrief, resultBody, focused),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;
-      if (ranked && values.brief && renderBrief) {
-        const { briefContext } = await import('./ranked-context.mjs');
-        return { rendered: briefContext(answer) };
-      }
+      if (ranked && renderer) return { rendered: renderer.briefContext(answer) };
       return answer;
     }
     if (!values.name) return tools.map(tool => tool.name);

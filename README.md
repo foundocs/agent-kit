@@ -88,7 +88,8 @@ Workspace registrations are separate per client. Read the private workspace skil
 A linked folder does not require a startup query. The installed instructions ask the agent to decide from the request and existing context first.
 
 - For a greeting, a status recap from this chat, a routine Git pull or a question answered by the local code, skip Foundocs skills, configuration reads, calls, update checks and routine logging.
-- For a specific document or missing fact, go straight to the relevant read or search. Reuse current results from the same project.
+- For information alone, read a known source with `get_doc`, recall past work with `search_episodes` or run the pinned CLI with `context --root ROOT --client HOST -- "QUESTION"` (insert `--brief` before `--` for experimental search). Reuse current evidence and stop when it answers the question. Skip rule discovery, the project overview and update checks unless explicitly requested. A question about one rule needs only that rule.
+- Omit `--session-id` for these lookups so the answer never waits for an npm update check. Pass it on first other use. A fresh CLI connection still negotiates tool support. Standard search can fall back to lexical evidence on a semantic miss.
 - If team rules can affect a change or review, check applicable rules before acting. Request a project overview only for broader context. Reassess if a local task grows into project work.
 - Explicit requests and meaningful recording still apply. Follow server policies and local opt-outs for durable knowledge, discussions, feature documentation, pre-commit review and delivery.
 

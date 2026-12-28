@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.24",
+  "version": "0.7.25",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Report the failed area and a recognized cause code (for example EACCES or EAI_AGAIN) when a CLI command fails unexpectedly, instead of only the generic local failure message, without exposing paths or credentials, and point to foundocs doctor when the cause is unclear."
+    "summary": "Answer information-only requests directly, without loading unrelated rules, an overview or npm update checks. Load the experimental brief renderer during tool discovery."
   },
   "type": "module",
   "bin": {
