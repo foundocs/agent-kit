@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { install, loadInstallation } from '../src/setup.mjs';
+import { openToolSession } from '../src/bridge.mjs';
 
 const key = 'sd_private_bridge_error_test_key';
 const privateValue = 'private_response_sentinel';
@@ -160,9 +161,42 @@ for (const [status, code, retryable] of [[401, 'UNAUTHENTICATED', false], [403, 
     assert.equal(error.data.code, code);
     assert.equal(error.data.httpStatus, status);
     assert.equal(error.data.retryable, retryable);
+    assert.doesNotMatch(error.message, /project-pinned CLI/);
     assert.doesNotMatch(JSON.stringify(error) + error.message + f.stderr, new RegExp(`${key}|${privateValue}`));
     return true;
   });
+});
+
+test('FOU-450: a closed remote connection returns safe recovery advice without retrying the write', async t => {
+  const base = await mkdtemp(join(tmpdir(), 'foundocs-disconnect-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const credentialPath = join(base, 'private.json');
+  const projectId = randomUUID(), workspaceId = randomUUID();
+  await writeFile(credentialPath, JSON.stringify({ projectId, workspaceId, value: key }), { mode: 0o600 });
+  let writes = 0;
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    if (init.method !== 'POST') return new Response(null, { status: 405 });
+    const { id, method } = JSON.parse(init.body);
+    if (method.startsWith('notifications/')) return new Response(null, { status: 202 });
+    if (method === 'tools/call') {
+      writes++;
+      throw new TypeError('fetch failed', { cause: new Error(`${credentialPath} ${key} ${privateValue}`) });
+    }
+    const result = method === 'initialize'
+      ? { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+      : { tools: [] };
+    return Response.json({ jsonrpc: '2.0', id, result });
+  });
+  const session = await openToolSession({ credentialPath, projectId, workspaceId, mcpUrl: 'https://example.test/mcp' });
+  t.after(session.close);
+  await session.listTools();
+  await assert.rejects(session.callTool({ name: 'update_doc', arguments: { project_id: projectId, requestId: randomUUID() } }), error => {
+    assert.equal(error.data.code, 'CONNECTION_ERROR');
+    assert.match(error.message, /Reconnect MCP.*project-pinned CLI.*same requestId and input/);
+    for (const value of [base, key, privateValue]) assert.ok(!(error.message + JSON.stringify(error)).includes(value));
+    return true;
+  });
+  assert.equal(writes, 1);
 });
 
 test('stdio bridge identifies a failed connection without claiming authentication failed', async t => {

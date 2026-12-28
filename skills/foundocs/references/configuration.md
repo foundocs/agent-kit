@@ -20,6 +20,19 @@ Use `--client gemini` and the installed release pin. If `agy -p` cannot obtain t
 
 The bridge reports safe error categories and tool names without forwarding raw response bodies, credentials or provider error data. A failed write response can follow a successful mutation; any identical retry must preserve the original requestId and input.
 
+### MCP disconnects
+
+If Foundocs returns `Transport closed` or disconnects mid-session, reconnect Foundocs in the host's MCP settings or restart the agent session. To continue immediately, use the project-pinned CLI with the same ROOT and HOST. Stop on authentication, permission or configuration errors. Never switch projects, read credentials or print them.
+
+Use `context` for questions and `call` for reads or authorized writes. Replace PROJECT with `project_id` from the governing `foundocs.json` and add the tool's arguments to the JSON.
+
+```sh
+"SETUP/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST -- "QUESTION"
+"SETUP/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name TOOL --json '{"project_id":"PROJECT"}'
+```
+
+Retry an uncertain write only with the same `requestId` and identical input, even when switching to the CLI. See [MCP examples](mcp-examples.md) and [document operations](document-operations.md).
+
 ## Personal bot profiles
 
 Use the pinned CLI with the actual HOST. Check that `tools --name bot_profile` is available first. If absent, keep normal work unchanged and explain that the feature needs a compatible installer and server. Do not put preferences in a repository.
