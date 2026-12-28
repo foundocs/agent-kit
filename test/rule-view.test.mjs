@@ -35,9 +35,41 @@ test('reuse requires explicit prior stamp, identical session, binding, host and 
   assert.deepEqual(ruleView({ok:true,data:changed},args,known).data.directories,[['ui','changed']]);
 });
 
+test('compact root and folder indexes retain server policies and invalidate reuse on any policy change', () => {
+  const policies = {
+    recordingPolicy: { level: 'custom', items: { decisions: 'on' }, guidance: 'Save decisions.' },
+    dreamingPolicy: { effectiveConversationReview: 'skip', guidance: 'Skip review.' },
+    readEvaluationPolicy: { mode: 'helpful_only', source: 'workspace', guidance: 'Rate useful reads.' },
+  };
+  for (const [data, query, field] of [
+    [result.data, args, 'rootRules'],
+    [{rules:[rule], nextCursor:null}, {...args, directory:'ui'}, 'rules'],
+  ]) {
+    const input = {ok:true, data:{...data, ...policies}};
+    const first = ruleView(input, query, scope);
+    assert.deepEqual(first.data[field], [[rule.file, rule.title, rule.tldr]]);
+    assert.ok(first.data.stamp);
+    const reuse = {...scope, known:first.data.stamp};
+    assert.deepEqual(ruleView(input, query, reuse), {ok:true, data:{unchanged:true}});
+    for (const key of Object.keys(policies)) {
+      assert.deepEqual(first.data[key], policies[key]);
+      assert.deepEqual(ruleView(input, query).data[key], policies[key]);
+      const changed = structuredClone(input);
+      if (key === 'recordingPolicy') changed.data[key].items.decisions = 'off';
+      else changed.data[key].guidance += ' Updated.';
+      const next = ruleView(changed, query, reuse);
+      assert.notEqual(next.data.stamp, first.data.stamp);
+      assert.deepEqual(next.data[key], changed.data[key]);
+      delete changed.data[key];
+      assert.ok(ruleView(changed, query, reuse).data[field]);
+    }
+  }
+});
+
 test('errors, new fields, cursors, incomplete descriptions and legacy shapes remain verbatim', () => {
   for (const input of [{ok:false,error:{code:'DENIED'}}, {ok:true,data:{directories}}, null,
     ...[{rootNextCursor:'a'}, {nextCursor:'b'}, {more:true},
+      {recordingPolicy:null}, {readEvaluationPolicy:[]}, {dreamingPolicy:'invalid'},
       {directories:[{directory:'test',description:null}]},
       {rootRules:[{...rule,unknown:'new metadata'}]}, {rootRules:[null]}]
       .map(extra=>({ok:true,data:{...result.data,...extra}}))]) {
