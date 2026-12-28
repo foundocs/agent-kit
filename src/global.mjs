@@ -9,8 +9,9 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { readCredential } from './auth.mjs';
-import { isClient, isCliOnly, isNeutralClient, skillAssets, experimentalSearch } from './skill-assets.mjs';
-import { SetupError, atomicWrite, canonicalRoot, checkGitRoot, exchange, neutralGuidance, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
+import { clientSkillRoots, isClient, isCliOnly, isNeutralClient, skillAssets, experimentalSearch } from './skill-assets.mjs';
+import { newer } from '../skills/foundocs/scripts/check-update.mjs';
+import { SetupError, atomicWrite, storageBase, canonicalRoot, checkGitRoot, exchange, neutralGuidance, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
 
 const version = packageInfo.version;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -344,6 +345,116 @@ export async function globalToolOptions(root, binding, client, storage) {
   }
   return { botClient: client, updateStorage: dirname(dir), credentialPath: keyPath(dir, client, ws), projectId: null,
     workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: currentBinding };
+}
+
+const clients = Object.keys(clientSkillRoots);
+const boundSkillsDirectory = (dir, client, root) =>
+  join(dir, 'skills-' + (isNeutralClient(client) ? 'neutral' : client) + '-' + digest(root));
+
+async function registeredWorkspaces(dir, client) {
+  // Read-only probe: never create private storage while deciding the update scope.
+  try { return (await readJson(registryPath(dir, client)))?.workspaces ?? []; }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+}
+
+async function localInstallationRecorded(root, storage) {
+  const base = await storageBase(storage === undefined ? {} : { storageDir: storage }, root);
+  return await textFile(join(base, 'projects', digest(root), 'installation.json')) !== null;
+}
+
+// Decide whether update --root targets a global workspace installation or the
+// project-scoped installation. The governing foundocs.json is authoritative: a
+// workspace_id marks a global binding, a plain project_id a project installation.
+export async function updateScope(rootPath, options = {}) {
+  const root = await canonicalRoot(rootPath);
+  const configPath = join(root, 'foundocs.json');
+  const text = await textFile(configPath);
+  const binding = text === null ? null : parseJson(text, configPath);
+  if (binding?.workspace_id !== undefined) {
+    if (!uuid.test(binding.workspace_id) || !uuid.test(binding.project_id)) fail('Invalid global project binding in foundocs.json.');
+    return { scope: 'global', root, binding };
+  }
+  if (binding !== null || await localInstallationRecorded(root, options.storage)) return { scope: 'project', root };
+  const dir = globalDirectory(options.storage);
+  for (const client of clients) if ((await registeredWorkspaces(dir, client)).length) return { scope: 'global', root, binding: null };
+  return { scope: 'project', root };
+}
+
+async function boundClients(dir, root, registered) {
+  const receipts = [];
+  for (const client of registered) if (await textFile(join(boundSkillsDirectory(dir, client, root), 'skills.json')) !== null) receipts.push(client);
+  if (receipts.length) return receipts;
+  const present = [];
+  for (const client of registered) {
+    if (await textFile(join(root, clientSkillRoots[client], 'skills/foundocs/SKILL.md')) !== null) present.push(client);
+  }
+  if (!present.length) return registered;
+  // Codex and Gemini share .agents; Claude and the neutral clients have distinct roots.
+  return registered.filter(client => present.some(other => clientSkillRoots[other] === clientSkillRoots[client]));
+}
+
+// Update the global installation (workspace MCP pins, workspace skill, guides and
+// launcher) and refresh the bound folder's project skills, like workspace update
+// followed by project link. No project installation record is created.
+export async function updateGlobalInstallation(scope, options = {}) {
+  const { root, binding } = scope;
+  if (options.client !== undefined && !isClient(options.client)) fail('Choose --client codex, claude, gemini, grok-bot or generic.');
+  await checkGitRoot(root);
+  const dir = globalDirectory(options.storage);
+  if (contains(root, dir) || contains(dir, root)) fail('Choose a project folder separate from private storage.');
+  const found = [];
+  for (const client of clients) {
+    const workspaces = await registeredWorkspaces(dir, client);
+    if (workspaces.length && (!binding || workspaces.some(ws => ws.id === binding.workspace_id))) found.push({ client, workspaces });
+  }
+  let selected = options.client === undefined ? found : found.filter(item => item.client === options.client);
+  if (!selected.length) fail(options.client === undefined
+    ? 'No global workspace installation matches this folder. Register the workspace with install-global first.'
+    : 'No global workspace installation for --client ' + options.client + ' matches this folder.');
+  if (binding && selected.length > 1) {
+    const owners = await boundClients(dir, root, selected.map(item => item.client));
+    selected = selected.filter(item => owners.includes(item.client));
+    if (selected.length > 1) throw new SetupError('selection', 'Several clients use this global binding. Repeat with --client CLIENT.', { clients: selected.map(item => item.client) });
+  }
+  await privateDirectory(dir);
+  return withLock(dir, async () => {
+    const results = [];
+    for (const { client } of selected) {
+      const registered = await registeredWorkspaces(dir, client);
+      if (binding) {
+        const prefix = clientSkillRoots[client];
+        const release = await textFile(join(root, prefix, 'skills/foundocs/release.json'));
+        if (release !== null && newer(parseJson(release, 'release.json').version, version)) {
+          fail('A newer skill release is already installed. Use that release or newer; downgrades are not applied.');
+        }
+      }
+      for (const ws of registered) {
+        const update = await prepareHost({ client, workspaceId: ws.id }, dir);
+        await update();
+      }
+      const result = { client, workspaces: registered.length };
+      if (binding) {
+        const current = await readJson(join(root, 'foundocs.json'));
+        if (current?.workspace_id !== binding.workspace_id || current.project_id !== binding.project_id) fail('The folder binding changed during this update. Review it before retrying.');
+        const apply = await planBoundSkills(root, client, boundSkillsDirectory(dir, client, root),
+          await workspaceSkills(client, experimentalSearch(current)));
+        await installLauncher(dirname(dir));
+        await apply();
+        result.skills = 'refreshed';
+      }
+      results.push(result);
+    }
+    const reconnect = selected.some(item => !isCliOnly(item.client));
+    return {
+      ok: true, status: 'updated', scope: 'global', root, version,
+      binding: binding ? { workspaceId: binding.workspace_id, projectId: binding.project_id } : null,
+      clients: results, credentialRetained: true,
+      runtime: { status: 'global', version, reconnectRequired: reconnect },
+      next: reconnect
+        ? 'Reconnect the global MCP client to load the updated runtime, and reopen the chat to load refreshed skills.'
+        : 'Read the refreshed skill files directly. No MCP reconnect is needed.',
+    };
+  });
 }
 
 export async function globalCommand(command, argv) {

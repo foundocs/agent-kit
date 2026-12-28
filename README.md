@@ -183,7 +183,7 @@ Episode capture runs through the installed skill. Ordinary turns require no epis
 
 Project updates remove the previous Foundocs `UserPromptSubmit` and `Stop` handlers from Codex and Claude, preserving unrelated commands and settings. Already removed handlers need no action. Customized commands that no longer match the installer are left alone. Restart the host to clear cached hooks. On Windows, use your usual PowerShell session under the account that owns the installation.
 
-For a global installation run `npx foundocs workspace update --client CLIENT`, then use the refreshed workspace skill to relink each existing folder. Keep the original storage location if you configured one.
+`npx foundocs update --root ABSOLUTE_PROJECT_ROOT` also updates a globally bound folder: it detects the `workspace_id` in foundocs.json, updates the global installation and refreshes that folder's skills without creating a project installation. For a global installation run `npx foundocs workspace update --client CLIENT`, then use the refreshed workspace skill to relink each existing folder. Keep the original storage location if you configured one.
 
 The final `@foundocs/foundocs-setup@0.7.0` release runs the same transition when invoked under the old name.
 
