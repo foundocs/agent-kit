@@ -83,6 +83,23 @@ function checkReadPolicy(text, name) {
 
 for (const preview of [false, true]) {
   const layout = preview ? 'experimental' : 'standard';
+  test(`FOU-432: ${layout} entry shows how to read missing lines after context`, () => {
+    const entry = skillAssets('codex', preview).find(asset => asset.name.endsWith('/foundocs/SKILL.md')).content;
+    const example = entry.match(/^("SETUP\/bin\/foundocs" \d+\.\d+\.\d+) context --root ROOT --client HOST .*"QUESTION"\n(# .*?)\n(.+)$/m);
+    assert.ok(example, 'expected search, substitution instructions and follow-up call');
+    const [, cli, instructions, call] = example;
+    assert.match(instructions, /Adjust lines.*context taskId and PATH.*foundocs\.json project_id/);
+    const prefix = cli + " call --root ROOT --client HOST --name explore_docs --json '";
+    assert.ok(call.startsWith(prefix) && call.endsWith("'"));
+    const args = JSON.parse(call.slice(prefix.length, -1));
+    assert.equal(args.project_id, 'PROJECT');
+    assert.equal(args.taskId, 'TASK');
+    assert.match(args.command, /^sed -n [1-9]\d*,[1-9]\d*p "PATH"$/);
+    assert.doesNotMatch(entry, /readId/i, 'a different range is a new read');
+    assert.match(entry, /lookup.*for gaps.*ratings/);
+    assert.match(entry, /documents.*(?:for edits|at discussion close)/);
+  });
+
   test(`LBR-12: ${layout} skill batches reads according to server policy and input schema`, () => {
     const assets = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
     const base = '.agents/skills/foundocs/';
