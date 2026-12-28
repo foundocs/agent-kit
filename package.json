@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.20",
+  "version": "0.7.21",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Add opt-in enable_feedback CLI toggle, local gating, and skill guidance for submitting Foundocs product feedback."
+    "summary": "Update a globally bound folder with update --root by patching the global workspace installation and refreshing its skills instead of requiring a project installation."
   },
   "type": "module",
   "bin": {

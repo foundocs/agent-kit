@@ -48,9 +48,30 @@ try {
     const { startRuntime } = await import('./runtime.mjs');
     await startRuntime(args[1]);
   } else {
-    if (!['doctor', 'rollback', 'update', 'update-skills', 'migrate', 'upgrade-runtime'].includes(command) || args.length !== 2 || args[0] !== '--root') throw new SetupError('input', 'Use install, doctor, rollback, migrate, upgrade-runtime, update, or update-skills with --root ABSOLUTE_PATH.');
-    const result = await (command === 'doctor' ? doctor : ['update', 'update-skills'].includes(command) ? updateInstallation : command === 'migrate' ? migrate : command === 'upgrade-runtime' ? upgradeRuntime : rollback)(args[1]);
+    if (['update', 'update-skills'].includes(command)) {
+      // Optional --client/--storage select the global installation; --root stays required.
+      const flags = {};
+      for (let i = 0; i < args.length; i += 2) {
+        const key = args[i]?.slice(2);
+        if (!['--root', '--client', '--storage'].includes(args[i]) || !args[i + 1] || Object.hasOwn(flags, key)) flags.invalid = true;
+        else flags[key] = args[i + 1];
+      }
+      if (flags.invalid || !flags.root) throw new SetupError('input', 'Use update or update-skills with --root ABSOLUTE_PATH [--client CLIENT] [--storage PRIVATE_DIR].');
+      const { updateScope, updateGlobalInstallation } = await import('./global.mjs');
+      const options = { client: flags.client, storage: flags.storage };
+      const scope = await updateScope(flags.root, options);
+      let result;
+      if (scope.scope === 'global') result = await updateGlobalInstallation(scope, options);
+      else {
+        if (flags.client !== undefined || flags.storage !== undefined) throw new SetupError('input', 'Use update or update-skills with --root ABSOLUTE_PATH for a project installation.');
+        result = await updateInstallation(flags.root);
+      }
+      process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    } else {
+    if (!['doctor', 'rollback', 'migrate', 'upgrade-runtime'].includes(command) || args.length !== 2 || args[0] !== '--root') throw new SetupError('input', 'Use install, doctor, rollback, migrate, upgrade-runtime, update, or update-skills with --root ABSOLUTE_PATH.');
+    const result = await (command === 'doctor' ? doctor : command === 'migrate' ? migrate : command === 'upgrade-runtime' ? upgradeRuntime : rollback)(args[1]);
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    }
   }
 } catch (error) {
   const safe = cliError(error, command);
