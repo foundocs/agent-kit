@@ -30,7 +30,7 @@ export function knowledgePolicy(client) {
     .replaceAll('{{FOUNDOCS_SKILL_PATH}}', `${skillDirectory(client).slice(0, -SKILL_NAME.length)}foundocs/SKILL.md`).trim();
 }
 
-// Both layouts support mode changes. Only preview skills teach compact search.
+// Both layouts support mode changes. Only preview skills default to compact search.
 const previewFiles = new Set([
   'foundocs-capture-episode/SKILL.md',
   'foundocs-capture-knowledge/SKILL.md',
@@ -56,7 +56,7 @@ export function skillSources(preview) {
     { name: 'foundocs-initial-import/SKILL.md' },
     ...['SKILL.md', 'references/capture.md', 'references/story.md', 'references/recovery.md', 'scripts/record.mjs'].map(name => ({ name: `foundocs-capture-episode/${name}` })),
     ...SKILL_FILES.map(name => ({ name: `${SKILL_NAME}/${name}` })),
-    ...['SKILL.md', 'references/configuration.md', 'references/lookup.md', 'references/project-work.md', 'references/document-operations.md', 'references/attachments.md', 'references/revisions.md', 'references/recall.md', 'references/documents.md', ...(preview ? ['references/global.md'] : []), 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs'].map(name => ({ name: `foundocs/${name}` })),
+    ...['SKILL.md', 'references/configuration.md', 'references/lookup.md', 'references/mcp-examples.md', 'references/project-work.md', 'references/document-operations.md', 'references/attachments.md', 'references/revisions.md', 'references/recall.md', 'references/documents.md', ...(preview ? ['references/global.md'] : []), 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs'].map(name => ({ name: `foundocs/${name}` })),
   ].map(({ name }) => ({ name, path: `${preview && previewFiles.has(name) ? 'templates/experimental' : 'skills'}/${name}` }));
 }
 

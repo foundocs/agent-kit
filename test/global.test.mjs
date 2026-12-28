@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { experimentalMode } from '../src/setup.mjs';
 import { bindProject, globalCommand, installGlobal } from '../src/global.mjs';
 
 async function fixture(t, client = 'codex') {
@@ -65,11 +66,14 @@ test('global registration, default workspace, explicit workspace, ambiguity, and
   const entry = join(f.root, '.agents/skills/foundocs/SKILL.md');
   await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file)), experimental: true }));
   await f.project('link', { workspace: first.id, id: created.project.id });
-  assert.match(await readFile(entry, 'utf8'), /--compact --brief/);
+  assert.match(await readFile(entry, 'utf8'), /--client HOST --compact --brief/);
+  const mode = await experimentalMode(f.root, 'status', f.storage);
+  assert.equal(mode.skills.status, 'synced');
+  assert.deepEqual(mode.skills.installed[0].clients, ['codex']);
   await assert.rejects(f.project('link', target), error => error.stage === 'confirmation' && error.details.previous.projectId === created.project.id);
   assert.equal((await f.project('link', { ...target, replace: created.project.id })).project.id, target.id);
   assert.equal((await f.project('link', target)).status, 'already_linked');
-  assert.doesNotMatch(await readFile(entry, 'utf8'), /--brief/);
+  assert.match(await readFile(entry, 'utf8'), /--client HOST -- "QUESTION"/);
   const config = JSON.parse(await readFile(join(f.root, 'foundocs.json')));
   assert.deepEqual(config, { workspace_id: second.id, project_id: target.id, session_history_since: config.session_history_since });
   assert.ok(Number.isFinite(Date.parse(config.session_history_since)));

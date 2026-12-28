@@ -70,7 +70,9 @@ test('only the exact top-level boolean activates experiments', () => {
     const stable = skillAssets(client);
     assert.ok(!stable.some(asset => asset.name.endsWith('/references/global.md')));
     const entry = stable.find(asset => asset.name.endsWith('/foundocs/SKILL.md')).content;
-    assert.doesNotMatch(entry, /--compact|--brief|--known-rules/);
+    assert.match(entry, /context --root ROOT --client HOST -- "QUESTION"/);
+    assert.doesNotMatch(entry.replace(/top-level experimental=true\? Prefer CLI `context --compact --brief`/, ''),
+      /--compact|--brief|--known-rules/);
     assert.match(entry, /get_project_context/);
     assert.doesNotMatch(entry, /\$HOME|\$\{FOUNDOCS_SETUP_HOME/);
     assert.match(entry, /cliPath/);
@@ -171,5 +173,31 @@ test('the managed prompt gates all Foundocs work before loading policy details',
     for (const path of paths) {
       checkPolicy(assets.get('.agents/skills/' + path), (preview ? 'experimental ' : 'standard ') + path);
     }
+  }
+});
+
+for (const preview of [false, true]) test(`direct MCP lookup guidance ships for every ${preview ? 'experimental' : 'standard'} client`, () => {
+  for (const [client, prefix] of Object.entries(clientSkillRoots)) {
+    const assets = new Map(skillAssets(client, preview).map(({ name, content }) => [name, content]));
+    const base = prefix + '/skills/foundocs/';
+    const entry = assets.get(base + 'SKILL.md');
+    const lookup = assets.get(base + 'references/lookup.md');
+    assert.match(entry, /[Uu]nclear source.*foundocs\.json top-level experimental=true.*Prefer .*context --compact --brief.*over search_docs\/search_episodes/);
+    for (const text of [entry, lookup]) assert.match(text, /One original: get_doc\. Several confirmed: prefer get_docs\./);
+    assert.match(lookup, /view: "preview".*\nOne original:.*\(document-operations.md\)/);
+    assert.match(lookup, /Reuse .*\(mcp-examples.md\).*unfamiliar options.*version changes.*only inputSchema/);
+    const examples = assets.get(base + 'references/mcp-examples.md');
+    for (const [, relative] of examples.matchAll(/\]\(([^)#]+)/g)) assert.ok(assets.has(base + 'references/' + relative));
+    const calls = Object.fromEntries([...examples.matchAll(/^## (\w+)\n[^#]*?```json\n(.*?)\n```/gm)]
+      .map(([, tool, json]) => [tool, JSON.parse(json)]));
+    assert.deepEqual(calls.search_docs, { project_id: 'PROJECT', query: 'retention', view: 'preview' });
+    assert.deepEqual(calls.get_docs, { project_id: 'PROJECT', taskId: 'TASK', readId: 'READ',
+      purpose: 'Verify retention limits', items: [{ id: 'A' }, { id: 'B' }] });
+    assert.deepEqual(calls.report_retrieval_evaluations, { project_id: 'PROJECT', taskId: 'TASK', requestId: 'BATCH',
+      compact: true, items: [{ contentId: 'A', verdict: 'beneficial' }, { contentId: 'B', verdict: 'not_beneficial' }] });
+    assert.match(examples, /Previews record no retrievals/);
+    assert.match(examples, /nextOffset.*offset.*versionToken.*Reuse data.readId/);
+    assert.match(examples, /data.retrievals.*contentId \+ version.*item.data.id \+ version.*retrievalId/);
+    assert.match(examples, /data.summary.*evaluated,beneficial,notBeneficial/);
   }
 });

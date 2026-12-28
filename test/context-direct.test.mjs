@@ -12,7 +12,7 @@ const excerpt = 'Keep records for 28 days.';
 const path = 'docs/retention.md';
 const endpoint = 'https://example.test/mcp';
 
-async function lookup(t, { experimental = false, semanticHit = true } = {}) {
+async function lookup(t, { experimental = false, semanticHit = true, ranked = true, flags, query = question } = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-direct-')));
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = join(base, 'project'), storageDir = join(base, 'private');
@@ -30,7 +30,7 @@ async function lookup(t, { experimental = false, semanticHit = true } = {}) {
   // Advertise both indexes so a needless discovery call cannot hide behind a missing capability.
   const tools = ['get_rules_index', 'get_project_context', 'semantic_search_docs', 'explore_docs'].map(name => ({
     name, inputSchema: { type: 'object' },
-    ...(name === 'explore_docs' && { description: 'evidence --ranked --focus' }),
+    ...(name === 'explore_docs' && ranked && { description: 'evidence --ranked --focus' }),
   }));
   const calls = [], methods = [], unexpectedUrls = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -60,7 +60,7 @@ async function lookup(t, { experimental = false, semanticHit = true } = {}) {
     }
     return Response.json({ jsonrpc: '2.0', id, result });
   });
-  const answer = await projectTools('context', ['--root', root, '--client', 'codex', ...(experimental ? ['--compact', '--brief'] : []), '--', question], storageDir, true);
+  const answer = await projectTools('context', ['--root', root, '--client', 'codex', ...(flags ?? (experimental ? ['--compact', '--brief'] : [])), '--', query], storageDir, true);
   assert.deepEqual(unexpectedUrls, []);
   assert.deepEqual(methods, ['initialize', 'tools/list', ...calls.map(() => 'tools/call')]);
   for (const { arguments: args } of calls) {
@@ -74,6 +74,7 @@ async function lookup(t, { experimental = false, semanticHit = true } = {}) {
 test('a direct question uses only semantic evidence when ready', async t => {
   const { answer, calls } = await lookup(t);
   assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs']);
+  assert.equal(answer.search, 'standard semantic_search_docs (experimental disabled)');
   assert.equal(calls[0].arguments.query, question);
   assert.equal(answer.result.data.items[0].excerpt, excerpt);
 });
@@ -82,15 +83,32 @@ test('strong focused evidence answers a direct question in one read', async t =>
   const { answer, calls } = await lookup(t, { experimental: true });
   assert.deepEqual(calls.map(c => c.name), ['explore_docs']);
   assert.equal(calls[0].arguments.command, 'evidence --ranked --focus ' + JSON.stringify(question) + ' /docs');
-  assert.equal(answer.rendered, calls[0].arguments.taskId + ' keyword strong\n"docs/retention.md"@2:3 "Keep records for 28 days."');
+  assert.equal(answer.rendered, calls[0].arguments.taskId + ' keyword strong [ranked focus]\n"docs/retention.md"@2:3 "Keep records for 28 days."');
 });
 
 test('an empty semantic result falls back once under the same task with a new read ID', async t => {
   const { answer, calls } = await lookup(t, { semanticHit: false });
   assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs', 'explore_docs']);
+  assert.equal(answer.search, 'standard explore_docs evidence (experimental disabled, semantic empty)');
   const [first, second] = calls.map(c => c.arguments);
   assert.equal(second.command, 'evidence ' + JSON.stringify(question) + ' /docs');
   assert.equal(second.taskId, first.taskId);
   assert.notEqual(second.readId, first.readId);
   assert.equal(answer.result.data.output, excerpt);
+});
+
+for (const [reason, options] of [
+  ['--standard', { flags: ['--standard', '--brief'] }],
+  ['server lacks evidence --ranked', { ranked: false }],
+  ['question >512 chars', { query: '😀'.repeat(513) }],
+]) test('context explains standard fallback for ' + reason, async t => {
+  const { answer, calls } = await lookup(t, { experimental: true, ...options });
+  assert.equal(answer.search, 'standard semantic_search_docs (' + reason + ')');
+  assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs']);
+});
+
+test('focused JSON labels the command even without brief rendering', async t => {
+  const { answer, calls } = await lookup(t, { experimental: true, flags: [], query: '😀'.repeat(512) });
+  assert.equal(answer.search, 'ranked focus');
+  assert.match(calls[0].arguments.command, /^evidence --ranked --focus /);
 });
