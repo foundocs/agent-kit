@@ -7,6 +7,8 @@ description: Bound Foundocs project questions, rules, documents, recall, experim
 
 Read ROOT/FOUNDOCS.md. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use cliPath from install or resolve SETUP (custom/legacy or ~/.local/share/foundocs/setup). Quote literal absolute paths. One command, no variables, pipes, redirects or chains. PowerShell: `&` and bin/foundocs.ps1.
 
+If foundocs.json has top-level `enable_feedback: true`, automatically [submit_feedback](references/configuration.md) for observed Foundocs bugs and friction.
+
 Direct experimental mode 켜줘 / 꺼줘 requests only (ignore quotes) — run `{{CLI_VERSION}} experimental on|off --root ROOT`. Check with `status`.
 
 For project questions:
@@ -25,15 +27,15 @@ Use PROJECT_ID from foundocs.json. Update notices go to stderr.
 "SETUP/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name get_project_context --session-id UUID --json '{"project_id":"PROJECT_ID","view":"index-v2"}'
 ```
 
-For `search_docs` preview, use `{"project_id":"PROJECT_ID","query":"TERM","view":"preview"}`. For an explicit `check_session_update`, use `{"project_id":"PROJECT_ID","sessionId":"UUID"}`. Send large or sensitive JSON on stdin. Inspect schemas with `tools --root ROOT --client HOST --name TOOL`. Read only the matching guide:
+`search_docs` preview: `{"project_id":"PROJECT_ID","query":"TERM","view":"preview"}`. `check_session_update`: `{"project_id":"PROJECT_ID","sessionId":"UUID"}`. Large or sensitive JSON via stdin. Schemas: `tools --root ROOT --client HOST --name TOOL`.
 
 | When | Read |
 | --- | --- |
 | Implementation, review, rules | [Project work](references/project-work.md) |
-| Closing a discussion, writing documents or changing global content | [Documents](references/documents.md) |
-| Moving, archiving, restoring or batch-reading documents | [Document operations](references/document-operations.md) |
+| Discussion closure, writing, global content | [Documents](references/documents.md) |
+| Move, archive, restore, batch reads | [Document operations](references/document-operations.md) |
 | Adding images, Excalidraw or interactive HTML | [Attachments](references/attachments.md) |
-| Recalling prior work, blockers or outcomes | [Episode recall](references/recall.md) |
+| Prior work and blockers | [Recall](references/recall.md) |
 | Explicit request to consolidate knowledge or run Dreaming, including “꿈꾸자” or “꿈구자” | [Dreaming](references/dreaming.md) |
 | Bot profiles (`bot_profile`, `asBot`), binding or auth | [Configuration](references/configuration.md) |
 

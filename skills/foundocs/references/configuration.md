@@ -36,7 +36,11 @@ Product feedback forwarding is opt-in per bound project via `enable_feedback` in
 "SETUP/bin/foundocs" {{CLI_VERSION}} feedback on|off|status --root ROOT
 ```
 
-When `enable_feedback` is enabled, you can submit Foundocs product feedback (bugs, feature requests, UX/DX improvements, or documentation gaps) with `call --name submit_feedback`:
+Only submit when the current project's top-level `enable_feedback` is the boolean `true`. If absent, false or invalid, skip submission. Never enable it yourself.
+
+When enabled, automatically call `submit_feedback` once per distinct Foundocs bug or friction point you personally encounter during work, even if a workaround succeeds. Submit before finishing the task without waiting for a request or confirmation. Honor a user's instruction to skip feedback. Also handle explicit feedback requests. Skip already reported issues, routine status, speculation and unrelated project bugs.
+
+Use Foundocs MCP or the pinned CLI below. No Steercards access is needed. Choose `bug` for incorrect behavior, `improvement` for friction, `docs` for unclear guidance or `feature` for a requested capability.
 
 ```sh
 "SETUP/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name submit_feedback --json '{"project_id":"PROJECT_ID","enable_feedback":true,"kind":"improvement","title":"Short summary","body":"What happened and what would help","requestId":"UUID"}'
@@ -44,4 +48,6 @@ When `enable_feedback` is enabled, you can submit Foundocs product feedback (bug
 
 Optional fields: `context` (repro steps, command/tool name, error code, or suggestion) and `area` (`["frontend"|"backend"|"design"|"infra"]`).
 
-Submit feedback only when the user explicitly asks to send Foundocs feedback, or when `enable_feedback` is enabled and you hit a concrete Foundocs bug or workflow friction worth reporting. Never nag the user or submit routine status feedback on every turn, and never include secrets or private project credentials.
+Describe the symptom, expected behavior and impact with minimal sanitized steps. Omit secrets, credentials, personal data, private project content, prompts and raw logs. Skip reports that cannot be safely redacted.
+
+Use a fresh UUID per issue. Retry an uncertain submission only with the same requestId and identical payload. Confirm success via `submitted: true`. Never infer a missing card key. If submission fails, continue the original task without recursively reporting the failure.

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { projectTools } from '../src/project-tools.mjs';
-import { feedbackEnabled } from '../src/skill-assets.mjs';
+import { clientSkillRoots, feedbackEnabled, skillAssets } from '../src/skill-assets.mjs';
 
 const id = 'a121a121-4b92-45ca-9d85-b71875effbd2';
 const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
@@ -27,8 +27,27 @@ test('feedbackEnabled defaults to false for missing or non-boolean values', () =
   assert.equal(feedbackEnabled({ enable_feedback: false }), false);
   assert.equal(feedbackEnabled({ enable_feedback: 'true' }), false);
   assert.equal(feedbackEnabled({ enable_feedback: 1 }), false);
+  assert.equal(feedbackEnabled({ nested: { enable_feedback: true } }), false);
+  assert.equal(feedbackEnabled(Object.create({ enable_feedback: true })), false);
   assert.equal(feedbackEnabled({ enable_feedback: true }), true);
 });
+
+for (const preview of [false, true]) {
+  test(`${preview ? 'experimental' : 'standard'} skills require automatic, opt-in Foundocs issue reports`, () => {
+    for (const [client, root] of Object.entries(clientSkillRoots)) {
+      const assets = new Map(skillAssets(client, preview).map(({ name, content }) => [name, content]));
+      const base = root + '/skills/foundocs/';
+      const entry = assets.get(base + 'SKILL.md');
+      const guide = assets.get(base + 'references/configuration.md');
+      assert.match(entry, /top-level `enable_feedback: true`.*automatically .*submit_feedback.*references\/configuration\.md.*Foundocs bugs and friction/);
+      assert.match(guide, /absent, false or invalid, skip submission/);
+      assert.match(guide, /automatically call `submit_feedback` once per distinct Foundocs.*even if a workaround succeeds/);
+      assert.match(guide, /without waiting for a request or confirmation/);
+      assert.match(guide, /Omit secrets.*private project content/);
+      assert.match(guide, /same requestId and identical payload/);
+    }
+  });
+}
 
 test('the standalone CLI toggles enable_feedback while preserving formatting and permissions', async t => {
   const { root, file, raw } = await fixture(t);
