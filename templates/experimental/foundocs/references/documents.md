@@ -2,6 +2,8 @@
 
 Explicit user destinations and formats take precedence. Carry out requested writes directly. Keep existing repository spec conventions. Ask for approval before other unsolicited documents such as separate QA or handoff reports, naming the contents and purpose.
 
+For existing topics, follow [revisions](revisions.md). Update old claims in place, including summaries, examples and related guidance. Avoid dated addenda that leave conflicting instructions active.
+
 ## Global documents and knowledge
 
 **Before changing any global item or linked original**, require an explicit request or approval and follow the [global workflow](global.md), including visibility and counterpart checks. Automatic project capture cannot authorize these changes.

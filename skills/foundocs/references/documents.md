@@ -34,6 +34,8 @@ Choose the simplest presentation that makes the decision clear. Use a compact Ma
 - If there is no new knowledge worth saving, skip skill loading, collection calls, writes and collection reports. Do not retrieve entire conversations, load all documents or invoke additional models or subagents solely for collection.
 - Foundocs manages its indexes and change history. Do not duplicate them in local INDEX files or JSONL logs.
 
+For existing topics, follow [revisions](revisions.md). Update old claims in place, including summaries, examples and related guidance. Avoid dated addenda that leave conflicting instructions active.
+
 ## Global documents and knowledge
 
 - “글로벌 문서로 지정” and “글로벌 지식으로 지정” link one project original to one workspace global item. All workspace projects can find the global item, and combined reads show it once, omitting the linked original from listings. Exact reads of the original still use its ID or project path. Other projects use the same global item. Relative links retain their original target context, and referenced items require their own designation.

@@ -20,6 +20,8 @@ For project discussion capture and other documents within the user's request or 
 
 ## Existing items
 
+For content changes follow [revisions](../../foundocs/references/revisions.md). Correct the existing guidance and its summary together. Keep valid exceptions and distinguish superseded history.
+
 If the relevant knowledge is global or an original linked to global knowledge, follow [the global approval workflow](../../foundocs/references/global.md) for any edit or move. Ordinary automatic capture authorizes writes to project-only knowledge.
 
 Read the current target before changing it. Use `update_doc` with the ID and observed `versionToken`; send only changed metadata and either a complete `bodyMarkdown` or sequential exact edits, never both. Each edit's `oldText` must match exactly once at that step. Read the full body before replacing it; do not replace unread text with a search excerpt or partial chunk. The original creation date is immutable.

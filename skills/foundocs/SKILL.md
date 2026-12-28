@@ -25,6 +25,6 @@ Cite paths and versions or lines. Use [lookup](references/lookup.md) for gaps or
 
 recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
 
-Follow [documents](references/documents.md) at discussion close, feature start and before commits. Ask if unsure. Capture [durable facts](../foundocs-capture-knowledge/SKILL.md) when established and one [episode](../foundocs-capture-episode/SKILL.md) at meaningful closure.
+Follow [documents](references/documents.md) for edits, at discussion close, feature start and before commits. Ask if unsure. Capture [durable facts](../foundocs-capture-knowledge/SKILL.md) when established and one [episode](../foundocs-capture-episode/SKILL.md) at meaningful closure.
 
 See references/*.md for document-operations, attachments, recall, configuration or dreaming (explicit user request only, ignore quotes). Direct experimental mode 켜줘 / 꺼줘 only (ignore quotes): `{{CLI_VERSION}} experimental on|off --root ROOT`. Verify status.
