@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.19",
+  "version": "0.7.20",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Improve experimental search evidence rendering, recovery hints, and skill guidance for zero-vector section-aware retrieval."
+    "summary": "Add opt-in enable_feedback CLI toggle, local gating, and skill guidance for submitting Foundocs product feedback."
   },
   "type": "module",
   "bin": {
