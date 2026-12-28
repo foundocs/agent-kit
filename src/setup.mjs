@@ -13,7 +13,7 @@ import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { readCredential, windowsPrivateAcl } from './auth.mjs';
 import { legacy, legacyInstructions } from './legacy-compat.mjs';
-import { assetText, clientSkillRoots, isClient, isCliOnly, isNeutralClient, knowledgePolicy, skillAssets, experimentalSearch } from './skill-assets.mjs';
+import { assetText, clientSkillRoots, isClient, isCliOnly, isNeutralClient, knowledgePolicy, skillAssets, experimentalSearch, feedbackEnabled } from './skill-assets.mjs';
 import { newer } from '../skills/foundocs/scripts/check-update.mjs';
 
 const exec = promisify(execFile);
@@ -623,7 +623,7 @@ async function withFileLock(path, operation) {
 
 // The object has already passed JSON.parse. Find only the outer member's
 // value, keeping other fields (including large numeric IDs) byte-for-byte.
-function editExperimental(text, next) {
+function editBooleanField(text, fieldName, next) {
   let depth = 0, key = true, start, end;
   for (const { 0: token, index } of text.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\],:]/g)) {
     if (depth === 1) {
@@ -631,8 +631,8 @@ function editExperimental(text, next) {
         if (start !== undefined && end === undefined) end = index;
         key = true;
       } else if (key && token.startsWith('"')) {
-        if (JSON.parse(token) === 'experimental') {
-          if (start !== undefined) fail('preflight', 'Duplicate experimental keys in foundocs.json.');
+        if (JSON.parse(token) === fieldName) {
+          if (start !== undefined) fail('preflight', `Duplicate ${fieldName} keys in foundocs.json.`);
           start = text.indexOf(':', index + token.length) + 1;
         }
         key = false;
@@ -648,11 +648,11 @@ function editExperimental(text, next) {
   }
   const offset = text.slice(0, text.lastIndexOf('}')).trimEnd().length;
   const indent = text.match(/^\s*\{(\s*)"/)[1];
-  return text.slice(0, offset) + ',' + indent + '"experimental": ' + next + text.slice(offset);
+  return text.slice(0, offset) + ',' + indent + JSON.stringify(fieldName) + ': ' + next + text.slice(offset);
 }
 
-export async function experimentalMode(rootPath, action) {
-  if (!['on', 'off', 'status'].includes(action)) fail('input', 'Invalid experimental mode.');
+async function toggleBooleanBinding(rootPath, action, { field, label, reader }) {
+  if (!['on', 'off', 'status'].includes(action)) fail('input', `Invalid ${label} mode.`);
   const root = await canonicalRoot(rootPath);
   const path = join(root, 'foundocs.json');
   async function run() {
@@ -663,19 +663,27 @@ export async function experimentalMode(rootPath, action) {
       fail('preflight', 'A valid project_id is required in foundocs.json.');
     }
     const next = action === 'on';
-    if (action === 'status' || binding.experimental === next) {
-      return { ok: true, experimental: experimentalSearch(binding), changed: false };
+    if (action === 'status' || binding[field] === next) {
+      return { ok: true, [field]: reader(binding), changed: false };
     }
-    const content = editExperimental(text, next);
-    if (Buffer.byteLength(content) > 2 * 1024 * 1024 || parseJson(content, path).experimental !== next) {
+    const content = editBooleanField(text, field, next);
+    if (Buffer.byteLength(content) > 2 * 1024 * 1024 || parseJson(content, path)[field] !== next) {
       fail('preflight', 'Cannot safely update foundocs.json.');
     }
     const mode = (await lstat(path)).mode & 0o777;
     if (await textFile(path) !== text) fail('preflight', 'foundocs.json changed. Retry the command.');
     await atomicWrite(path, content, mode);
-    return { ok: true, experimental: next, changed: true };
+    return { ok: true, [field]: next, changed: true };
   }
   return action === 'status' ? run() : withFileLock(path + '.lock', run);
+}
+
+export async function experimentalMode(rootPath, action) {
+  return toggleBooleanBinding(rootPath, action, { field: 'experimental', label: 'experimental', reader: experimentalSearch });
+}
+
+export async function feedbackMode(rootPath, action) {
+  return toggleBooleanBinding(rootPath, action, { field: 'enable_feedback', label: 'feedback', reader: feedbackEnabled });
 }
 
 async function writableParent(path) {

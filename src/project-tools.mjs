@@ -1,12 +1,12 @@
 import { cliError } from './cli-error.mjs';
 import { interactive } from './bot-profile.mjs';
 import { ruleView } from './rule-view.mjs';
-import { experimentalSearch, isClient } from './skill-assets.mjs';
+import { experimentalSearch, feedbackEnabled, isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import metadata from '../package.json' with { type: 'json' };
-import { authorGuidance, canonicalRoot, doctor, experimentalMode, loadInstallation, SetupError, textFile, parseJson, UUID } from './setup.mjs';
+import { authorGuidance, canonicalRoot, doctor, experimentalMode, feedbackMode, loadInstallation, SetupError, textFile, parseJson, UUID } from './setup.mjs';
 import { resolveRuntime } from './runtime.mjs';
 import { openToolSession } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
@@ -36,7 +36,21 @@ export async function openProject(rootPath, { client = 'codex', storageDir } = {
       if (args.project_id !== undefined && args.project_id !== binding.project_id) {
         throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
       }
-      const send = () => session.callTool({ name, arguments: { ...args, project_id: binding.project_id } });
+      const send = (extra = {}) => session.callTool({ name, arguments: { ...args, ...extra, project_id: binding.project_id } });
+      if (name === 'submit_feedback') {
+        if (args.enable_feedback === false) {
+          throw new SetupError('input', 'Feedback submission requires enable_feedback=true.');
+        }
+        return projectBinding(root).then(({ binding: current }) => {
+          if (current.project_id !== binding.project_id || !feedbackEnabled(current))
+            throw new SetupError('input', 'Feedback is disabled in this project. Enable it with foundocs feedback on --root.');
+          return send({
+            enable_feedback: true,
+            ...(args.client === undefined ? { client } : {}),
+            ...(args.cliVersion === undefined ? { cliVersion: metadata.version } : {}),
+          });
+        });
+      }
       if (name !== 'explore_docs' || args.experimental !== true) return send();
       return projectBinding(root).then(({ binding: current }) => {
         if (current.project_id !== binding.project_id || !experimentalSearch(current))
@@ -113,16 +127,16 @@ async function toolInput(input, optional = false) {
 }
 
 export async function projectTools(operation, argv, defaultStorage, renderBrief = false) {
-  if (operation === 'experimental') {
+  if (operation === 'experimental' || operation === 'feedback') {
     const { values, positionals } = parseArgs({
       args: argv, allowPositionals: true, options: { root: { type: 'string', multiple: true } },
     });
     const words = positionals[0] === 'mode' ? positionals.slice(1) : positionals;
     const action = new Map([['켜줘', 'on'], ['꺼줘', 'off'], ['상태', 'status']]).get(words[0]) ?? words[0];
     if (values.root?.length !== 1 || words.length !== 1 || !['on', 'off', 'status'].includes(action)) {
-      throw new SetupError('input', 'Use experimental on|off|status --root ABSOLUTE_PATH.');
+      throw new SetupError('input', `Use ${operation} on|off|status --root ABSOLUTE_PATH.`);
     }
-    return experimentalMode(values.root[0], action);
+    return (operation === 'experimental' ? experimentalMode : feedbackMode)(values.root[0], action);
   }
   const flag = { type: 'boolean' };
   const text = { type: 'string' };
@@ -164,6 +178,16 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     args = await toolInput(values.json);
     if (values.name === 'explore_docs' && args?.experimental === true && !preview)
       throw new SetupError('input', 'Experimental search is disabled in this project.');
+    if (values.name === 'submit_feedback') {
+      if (args?.enable_feedback === false) throw new SetupError('input', 'Feedback submission requires enable_feedback=true.');
+      if (!feedbackEnabled(binding)) throw new SetupError('input', 'Feedback is disabled in this project. Enable it with foundocs feedback on --root.');
+      args = {
+        ...args,
+        enable_feedback: true,
+        ...(args.client === undefined && values.client ? { client: values.client } : {}),
+        ...(args.cliVersion === undefined ? { cliVersion: metadata.version } : {}),
+      };
+    }
     if (args?.project_id !== binding.project_id) throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
   }
   if (operation === 'onboard') {
@@ -273,7 +297,7 @@ async function submitEpisode({ root, client, storage }, payload) {
   } finally { await project.close(); }
 }
 
-export const launcherInfo = { version: metadata.version, commands: ['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import', 'episode', 'onboard'] };
+export const launcherInfo = { version: metadata.version, commands: ['context', 'tools', 'call', 'experimental', 'feedback', 'doctor', 'initial-import', 'episode', 'onboard'] };
 
 export async function runToolCli(operation, args, storage) {
   try {

@@ -47,6 +47,10 @@ export function experimentalSearch(binding) {
   return binding != null && Object.hasOwn(binding, 'experimental') && binding.experimental === true;
 }
 
+export function feedbackEnabled(binding) {
+  return binding != null && Object.hasOwn(binding, 'enable_feedback') && binding.enable_feedback === true;
+}
+
 export function skillSources(preview) {
   return [
     { name: 'foundocs-initial-import/SKILL.md' },

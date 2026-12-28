@@ -27,3 +27,21 @@ Use the pinned CLI with the actual HOST. Check that `tools --name bot_profile` i
 Send `project_id` with every `call --name bot_profile`. List first. Use action `create` with name and optional image (Claude, Codex, Gemini, Grok Bot, Duet, Dots, Muse, Pickle or Aveltar). Add useNow only on request. To use Dot in this environment send `{"action":"use","name":"Dot","project_id":"PROJECT_ID"}`. To resume personal attribution use action `clear`. Confirm defaultProfile in the result. The setting is private to the signed-in account, folder, project and client. Update or delete by exact ID only when requested.
 
 For a one-off attribution, pass `asBot` with the name or ID on that write, including capture_episode. Never change the default for a single operation. An unknown name must be resolved before retrying.
+
+## Product feedback (`enable_feedback`)
+
+Product feedback forwarding is opt-in per bound project via `enable_feedback` in `foundocs.json`. Toggle it only on a direct user request (ignore quotes):
+
+```sh
+"SETUP/bin/foundocs" {{CLI_VERSION}} feedback on|off|status --root ROOT
+```
+
+When `enable_feedback` is enabled, you can submit Foundocs product feedback (bugs, feature requests, UX/DX improvements, or documentation gaps) with `call --name submit_feedback`:
+
+```sh
+"SETUP/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name submit_feedback --json '{"project_id":"PROJECT_ID","enable_feedback":true,"kind":"improvement","title":"Short summary","body":"What happened and what would help","requestId":"UUID"}'
+```
+
+Optional fields: `context` (repro steps, command/tool name, error code, or suggestion) and `area` (`["frontend"|"backend"|"design"|"infra"]`).
+
+Submit feedback only when the user explicitly asks to send Foundocs feedback, or when `enable_feedback` is enabled and you hit a concrete Foundocs bug or workflow friction worth reporting. Never nag the user or submit routine status feedback on every turn, and never include secrets or private project credentials.

@@ -35,3 +35,21 @@ Run `onboard --root ROOT --client HOST` in a terminal after setup. If you have n
 Subagents can specify separate profiles via `asBot` per write or their own client-scoped defaults. Agents sharing a client and folder should use `asBot` to avoid changing each other's default.
 
 For get_episode and search_episodes, `firstAuthorBot.name` identifies the version 1 bot, even after edits. `actor.name` names the latest authentication key. If `firstAuthorBot` is omitted, never assume the key name identifies a bot. Read `get_episode_revisions` for each revision's optional `bot`. Changing defaults leaves past records intact.
+
+## Product feedback (`enable_feedback`)
+
+Product feedback forwarding is opt-in per bound project via `enable_feedback` in `foundocs.json`. Toggle it only on a direct user request (ignore quotes):
+
+```sh
+"SETUP/bin/foundocs" {{CLI_VERSION}} feedback on|off|status --root ROOT
+```
+
+When `enable_feedback` is enabled, you can submit Foundocs product feedback (bugs, feature requests, UX/DX improvements, or documentation gaps) with `call --name submit_feedback`:
+
+```sh
+"SETUP/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name submit_feedback --json '{"project_id":"PROJECT_ID","enable_feedback":true,"kind":"improvement","title":"Short summary","body":"What happened and what would help","requestId":"UUID"}'
+```
+
+Optional fields: `context` (repro steps, command/tool name, error code, or suggestion) and `area` (`["frontend"|"backend"|"design"|"infra"]`).
+
+Submit feedback only when the user explicitly asks to send Foundocs feedback, or when `enable_feedback` is enabled and you hit a concrete Foundocs bug or workflow friction worth reporting. Never nag the user or submit routine status feedback on every turn, and never include secrets or private project credentials.
