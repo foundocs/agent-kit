@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.21",
+  "version": "0.7.22",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Update a globally bound folder with update --root by patching the global workspace installation and refreshing its skills instead of requiring a project installation."
+    "summary": "When enable_feedback is true, agents automatically report Foundocs bugs and friction they encounter, with sensitive details removed."
   },
   "type": "module",
   "bin": {
