@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import metadata from '../package.json' with { type: 'json' };
 import { experimentalMode, episodeHookCommand, install, updateInstallation, updateSkills, doctor, rollback } from '../src/setup.mjs';
 
 const projectId = '8e68aeb1-3a40-454f-a74d-672307e12a37';
@@ -508,6 +509,23 @@ for (const client of ['claude', 'codex']) test(client + ': remove only exact Win
   await writeFile(editedPath, JSON.stringify(config));
   await install(edited.root, edited.input, edited.options);
   assert.deepEqual(JSON.parse(await readFile(editedPath, 'utf8')).hooks, { Stop: [other] });
+});
+
+for (const experimental of [false, true]) test(`FOU-450: installed ${experimental ? 'experimental' : 'standard'} references explain MCP recovery`, async t => {
+  const f = await fixture(t);
+  await writeFile(join(f.root, 'foundocs.json'), JSON.stringify({ project_id: projectId, experimental }));
+  await install(f.root, f.input, f.options);
+  const refs = join(f.root, '.agents/skills/foundocs/references');
+  const guide = await readFile(join(refs, 'configuration.md'), 'utf8');
+  const recovery = guide.split('### MCP disconnects\n')[1].split('\n## ')[0];
+  assert.match(recovery, /Transport closed.*reconnect.*restart.*project-pinned CLI/);
+  assert.match(recovery, /Stop on authentication, permission or configuration errors/);
+  assert.match(recovery, /project_id.*foundocs\.json/);
+  const cli = `"SETUP/bin/foundocs" ${metadata.version}`;
+  assert.ok(recovery.includes(`${cli} context --root ROOT --client HOST -- "QUESTION"`));
+  assert.ok(recovery.includes(`${cli} call --root ROOT --client HOST --name TOOL --json '{"project_id":"PROJECT"}'`));
+  assert.match(recovery, /uncertain write only with the same `requestId` and identical input/);
+  assert.match(await readFile(join(refs, 'mcp-examples.md'), 'utf8'), /Transport closed.*configuration\.md#mcp-disconnects/);
 });
 
 test('project updates preserve configuration, select skills locally and revert cleanly', async t => {

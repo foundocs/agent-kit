@@ -84,7 +84,7 @@ function requestError(error, name) {
     code = 'INVALID_REMOTE_RESPONSE'; message = 'The remote MCP response is malformed. Check the server protocol and response schema.';
   } else if ((error instanceof SdkError && [SdkErrorCode.NotConnected, SdkErrorCode.ConnectionClosed, SdkErrorCode.SendFailed].includes(error.code)) ||
     (error instanceof TypeError && error.message === 'fetch failed') || ['AbortError', 'TimeoutError'].includes(error?.name)) {
-    code = 'CONNECTION_ERROR'; retryable = true; message = 'The remote MCP connection failed or was interrupted. Check connectivity and the server status.';
+    code = 'CONNECTION_ERROR'; retryable = true; message = 'The remote MCP connection failed or was interrupted. Check connectivity and the server status. Reconnect MCP or use the project-pinned CLI (see references/configuration.md).';
   } else if (error instanceof ProtocolError) {
     code = 'REMOTE_PROTOCOL_ERROR'; remoteCode = error.code;
     message = 'The remote MCP server returned a protocol error. Check the requested tool and arguments.';

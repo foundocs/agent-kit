@@ -1,5 +1,7 @@
 # Direct MCP lookups
 
+`Transport closed`? [Reconnect MCP or use the project-pinned CLI](configuration.md#mcp-disconnects).
+
 Replace PROJECT with foundocs.json project_id, A/B with preview IDs, TASK with the task UUID, READ and BATCH with fresh UUIDs. Check outer ok before using data. For unfamiliar options or version differences inspect only inputSchema from `tools --root ROOT --client HOST --name TOOL`. Avoid full specs. HOST is codex, claude, gemini (Antigravity), grok-bot or generic.
 
 ## search_docs
