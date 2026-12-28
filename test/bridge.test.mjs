@@ -95,7 +95,7 @@ async function bridge(t, options = {}) {
 test('managed stdio initializes locally and defers the remote handshake to a valid cached call', async t => {
   const f = await bridge(t, { skipDiscovery: true, raw: true, pages: [[scopeTool('get_doc')]], result: { content: [] } });
   const instructions = f.client.getInstructions();
-  assert.match(instructions, /self-contained.*foundocs skill.*server policies.*AGENTS\.md.*foundocs\.json.*Never fall back.*project_id/);
+  assert.match(instructions, /self-contained.*information only.*Skip rules, overview and updates.*foundocs skill.*server policies.*AGENTS\.md.*foundocs\.json.*Never fall back.*project_id/);
   assert.doesNotMatch(instructions, /remote-only/);
   assert.deepEqual(f.requests, []);
   await assert.rejects(f.call('get_doc', { project_id: 'missing' }), /project_id/);
@@ -121,7 +121,7 @@ for (const global of [false, true]) test(`${global ? 'global' : 'project'} disco
   assert.deepEqual(f.requests, []);
   const list = async () => (await f.client.listTools(undefined, { cacheMode: 'refresh' })).tools.slice(0, -1);
   assert.deepEqual(await list(), [
-    { ...rules, description: compact + 'Consult when project rules are needed. Keep this guidance.' },
+    { ...rules, description: compact + 'Check relevant rules before changes or review. Skip for information-only requests unless asked. Keep this guidance.' },
     custom,
     { ...doc, description: 'Read. ' + compact + 'Keep scope.' },
   ]);

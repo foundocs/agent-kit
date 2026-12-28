@@ -10,7 +10,7 @@ test('installed entry covers normal rules without the exception guide', () => {
     const assets = new Map(skillAssets(client, true).map(({name, content}) => [name, content]));
     const base = clientSkillRoots[client] + '/skills/foundocs/';
     const entry = assets.get(base + 'SKILL.md');
-    assert.match(entry, /\d+\.\d+\.\d+ context --root ROOT --client HOST --compact/);
+    assert.match(entry, /\d+\.\d+\.\d+ context --root ROOT --client HOST --compact --brief/);
     assert.doesNotMatch(entry, /\$HOME|\$\{FOUNDOCS_SETUP_HOME/);
     assert.match(entry, /cliPath/);
     assert.match(entry, /firstAuthorBot.*v1.*actor.name.*get_episode_revisions/);
@@ -18,7 +18,7 @@ test('installed entry covers normal rules without the exception guide', () => {
     assert.match(configuration, /onboard --root ROOT --client HOST/);
     assert.match(configuration, /Subagents.*asBot.*client-scoped/);
     assert.match(configuration, /firstAuthorBot.*omitted.*get_episode_revisions/);
-    assert.match(entry, /If team rules matter, reuse or run `call --rules --session-id UUID`/);
+    assert.match(entry, /Before changes or review.*reuse or run `call --rules --session-id UUID`/);
     assert.match(entry, /get_rules_index.*rootRules.*get_docs.*cursors.*null descriptions/);
     assert.match(entry, /explicit user request/);
     assert.match(entry, /weak keyword.*--standard/);
@@ -126,8 +126,8 @@ test('the managed prompt gates all Foundocs work before loading policy details',
   for (const client of Object.keys(clientSkillRoots)) {
     const block = instructions(client);
     assert.ok(encode(block).length <= 185, client);
-    assert.match(block, /^## Foundocs\s+- Skip Foundocs for self-contained work.*No skill, config, calls, update check or logging/);
-    assert.match(block, /explicit Foundocs requests.*team rules or history.*Reassess/);
+    assert.match(block, /^## Foundocs\s+- Skip Foundocs for self-contained work.*No setup, calls or logging/);
+    assert.match(block, /Information only.*get_doc or search directly.*Skip rules, overview and updates unless requested.*Stop when answered/);
     assert.match(block, /server policies and local opt-outs/);
     assert.match(block, /feature start and before commits.*durable knowledge.*local handoff/);
     assert.doesNotMatch(block, /Before requested project work|Before the completion reply|get_rules_index|get_project_context/);
@@ -137,7 +137,13 @@ test('the managed prompt gates all Foundocs work before loading policy details',
       const entry = assets.get(base + 'SKILL.md');
       checkPolicy(entry, base);
       assert.match(entry, /Skip self-contained work.*recording is due/);
-      assert.match(entry, /If team rules.*get_rules_index/);
+      assert.match(entry, /Information only.*Skip rules, overview and updates unless requested.*get_doc/);
+      assert.match(entry, /Omit --session-id for lookups/);
+      assert.match(entry, /Before changes or review.*FOUNDOCS\.md.*get_rules_index/);
+      const command = entry.split('\n').find(line => line.includes(' context --root'));
+      assert.match(command, preview ? /--brief -- "QUESTION"/ : /--client HOST -- "QUESTION"/);
+      assert.doesNotMatch(command, /--session-id|--rules/);
+      assert.match(assets.get(base + 'references/updates.md'), /information-only lookups omit/);
       assert.match(assets.get(base + 'references/project-work.md'), /targeted document question alone needs no index/);
       for (const [,path] of block.matchAll(/\]\(([^)]+)\)/g)) assert.ok(assets.has(path), path);
     }

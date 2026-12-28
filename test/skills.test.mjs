@@ -163,7 +163,7 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
     const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/references/project-work.md'), 'utf8');
-    assert.match(discoverySkill, /When team rules could change the outcome.*get_rules_index/);
+    assert.match(discoverySkill, /Before changes or review.*get_rules_index/);
     assert.match(discoverySkill, /Skip discovery for self-contained tasks/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);
     assert.match(discoverySkill, /rootNextCursor/);
@@ -219,7 +219,7 @@ for (const client of ['codex', 'claude']) for (const historical of [false, true]
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
     const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/references/project-work.md'), 'utf8');
-    assert.match(discoverySkill, /When team rules could change the outcome.*get_rules_index/);
+    assert.match(discoverySkill, /Before changes or review.*get_rules_index/);
     assert.match(discoverySkill, /Skip discovery for self-contained tasks/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);
     assert.match(discoverySkill, /rootNextCursor/);

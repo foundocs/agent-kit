@@ -134,7 +134,7 @@ export function instructions(client) {
 }
 
 function claudeInstructions(configName) {
-  return `Follow @AGENTS.md here. Only when using Foundocs, read the adjacent FOUNDOCS.md and ${configName}.`;
+  return `Follow @AGENTS.md here. Use ${configName} for Foundocs. Read FOUNDOCS.md before changes or review.`;
 }
 
 export function markedBlock(existing, content, oldFormat = false) {
