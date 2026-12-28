@@ -1,17 +1,27 @@
 ---
 name: foundocs-initial-import
-description: Prepare Foundocs 초기 동기화 when first connecting a project or when asked to import its existing documentation and project knowledge. Preview the destination tree, accept exclusions, and bulk-create the selection after one web or chat approval.
+description: Prepare the initial Foundocs sync when first connecting a project or when asked to import its existing documentation and project knowledge. Preview the destination tree, accept exclusions, and bulk-create the selection after one web or chat approval.
 ---
 
-# Foundocs 초기 동기화
+# Initial Foundocs sync
 
 Use the governing [Foundocs configuration](../foundocs/references/configuration.md) and the user's project instructions. After a newly verified connection, use the one-time offer check below. A request to prepare or import starts a local review. Keep this workflow separate from recurring synchronization.
 
 ## After connecting a project
 
-Use install's `initialImport` result once after host verification. Never recheck an included result. Only for a new global link or an older installer explicitly requesting the check, run `initial-import offer --root ABSOLUTE_PROJECT_ROOT --client CLIENT` before creating onboarding documents. It checks for pre-existing local material and looks for any active or archived document in the bound project. For `offer:true`, ask the returned Korean question verbatim. On `offer:false`, an unavailable check, a repeated link or an ordinary chat, finish without an unsolicited prompt.
+Use install's `initialImport` result once after host verification. Never recheck an included result. Only for a new global link or an older installer explicitly requesting the check, run `initial-import offer --root ABSOLUTE_PROJECT_ROOT --client CLIENT` before creating onboarding documents. It checks for pre-existing local material and looks for any active or archived document in the bound project. For `offer:true`, ask the returned question, localized into the user's language. On `offer:false`, an unavailable check, a repeated link or an ordinary chat, finish without an unsolicited prompt.
 
 Wait for an answer. An affirmative response starts document preparation and the HTML review; only subsequent approval of the displayed selection starts uploads. A decline or no response ends the offer. An explicit request to sync can always start the review directly.
+
+After connecting, if the user explains what this project is, record that explanation as a project overview document right away, following [knowledge capture](../foundocs-capture-knowledge/SKILL.md). Do not wait to be asked to save it.
+
+After the project connection is verified, tell the user in their language that Foundocs is connected and takes effect from a new session. Ask them to start a new session, and recommend these next steps, localizing every suggested prompt into the user's language:
+- Start a new session and tell the agent what this project is about.
+- Already working on an existing project? Suggest saying: "Let's do an initial Foundocs sync."
+- To upload documents from another directory, suggest saying something like: "Let's do an initial Foundocs sync with the documents in ../docs."
+- Let them know that from now on, the decisions they make and the discussions they have with AI will be organized and saved to Foundocs automatically.
+
+Always communicate with the user and localize any suggested prompts into the user's language.
 
 ## Prepare the documents
 
