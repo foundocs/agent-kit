@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.25",
+  "version": "0.7.26",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Answer information-only requests directly, without loading unrelated rules, an overview or npm update checks. Load the experimental brief renderer during tool discovery."
+    "summary": "Show how to read selected lines from CLI search results in both Foundocs entry skills."
   },
   "type": "module",
   "bin": {
