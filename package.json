@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.23",
+  "version": "0.7.24",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Use Foundocs on demand for project context and recording. Start managed MCP locally, shorten instructions and reuse unchanged rules with their policies."
+    "summary": "Report the failed area and a recognized cause code (for example EACCES or EAI_AGAIN) when a CLI command fails unexpectedly, instead of only the generic local failure message, without exposing paths or credentials, and point to foundocs doctor when the cause is unclear."
   },
   "type": "module",
   "bin": {
