@@ -11,6 +11,6 @@ Capture supported facts this turn. Skip questions, tentative ideas, one-offs, pr
 - decisions: confirmed choices
 - learnings: user-stated project context or verified reusable findings, including mistakes with known cause and correction
 
-State source, scope and verification. Use [Foundocs](../foundocs/SKILL.md) search_docs narrowly. Read likely matches. Use [lookup](../foundocs/references/lookup.md) for gaps. Skip duplicates. Merge at observed version or create under docs/knowledge/<category>/, reusing topic folders. Keep unrelated text. Apply corrections and clarify conflicts.
+State source, scope and verification. Use [Foundocs](../foundocs/SKILL.md) search_docs narrowly. Read likely matches. Use [lookup](../foundocs/references/lookup.md) for gaps. Skip duplicates. Merge at observed version or create under docs/knowledge/<category>/, reusing topic folders. Keep unrelated text. Revise in place. Resolve conflicts where supported.
 
 Follow the [writing guide](references/writing-guide.md) and require [global approval](../foundocs/references/global.md) for shared items and linked originals. Retry uncertain writes with the same request ID and payload. Verify success or report the blocker. Check only omissions before delivery. Log deliveries via [episode capture](../foundocs-capture-episode/SKILL.md).

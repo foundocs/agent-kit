@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.26",
+  "version": "0.7.27",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Show how to read selected lines from CLI search results in both Foundocs entry skills."
+    "summary": "Revise existing guidance in place and review conflicts within and across documents during Dreaming."
   },
   "type": "module",
   "bin": {
