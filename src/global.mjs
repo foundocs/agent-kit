@@ -11,7 +11,7 @@ import { parse as parseToml } from 'smol-toml';
 import { readCredential } from './auth.mjs';
 import { clientSkillRoots, isClient, isCliOnly, isNeutralClient, skillAssets, experimentalSearch } from './skill-assets.mjs';
 import { newer } from '../skills/foundocs/scripts/check-update.mjs';
-import { SetupError, boundSkillsDirectory, atomicWrite, storageBase, canonicalRoot, checkGitRoot, exchange, neutralGuidance, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
+import { SetupError, boundSkillsDirectory, atomicWrite, storageBase, canonicalRoot, checkGitRoot, exchange, neutralGuidance, afterConnectionGuidance, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
 
 const version = packageInfo.version;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -310,7 +310,7 @@ export async function bindProject(action, args, options = {}) {
     await atomicWrite(configPath, json({ ...retained, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
     await installSkills();
     if (pending) await unlink(journal);
-    return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, ...workspaceAccess(args.client, ws.id) };
+    return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, ...workspaceAccess(args.client, ws.id), afterConnection: afterConnectionGuidance };
   });
 }
 

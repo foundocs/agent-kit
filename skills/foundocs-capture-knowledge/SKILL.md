@@ -15,6 +15,8 @@ Record a fact in the same turn when it will change a future decision or avoid re
 | A choice the user confirmed | `decisions` |
 | Durable project context the user supplied, or an answer or correction verified through investigation | `learnings` |
 
+When the user explains what this project is (its purpose, domain, users, structure, goals or stack), especially right after Foundocs is connected, record that explanation as a project overview document in the same turn without waiting to be asked. Update an existing overview (for example `docs/overview.md`) in place, or create `docs/overview.md`; record only what the user said.
+
 Keep the source and scope clear. A user's account of their project is sufficient evidence for user-provided context. State what was verified for an independent finding. Record a reusable lesson from a mistake once its cause and correction are known.
 
 1. Use the bound project's [Foundocs CLI](../foundocs/SKILL.md). Search the relevant topic with `search_docs`; read plausible matches. If equivalent knowledge exists, finish without writing.

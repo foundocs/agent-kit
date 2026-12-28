@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.28",
+  "version": "0.7.29",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Show search modes and skill mismatches, prefer batch reads, and add MCP lookup examples."
+    "summary": "Record a user's project description as an overview document after connecting."
   },
   "type": "module",
   "bin": {

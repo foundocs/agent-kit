@@ -1097,6 +1097,7 @@ function antigravityPermissions(cliPath, endpoint) {
   };
 }
 
+export const afterConnectionGuidance = 'Always communicate with the user and localize any suggested prompts into the user\'s language. After the project connection is verified, tell the user in their language that Foundocs is connected and takes effect from a new session. Ask them to start a new session, and recommend these next steps: start a new session and tell the agent what this project is about; if already working on an existing project, suggest saying "Let\'s do an initial Foundocs sync."; to upload documents from another directory, suggest saying something like "Let\'s do an initial Foundocs sync with the documents in ../docs."; and let them know that from now on, the decisions they make and the discussions they have with AI will be organized and saved to Foundocs automatically. When the user explains what this project is, record that explanation as a project overview document (for example docs/overview.md) in the same turn without waiting to be asked.';
 export const authorGuidance = 'Use bot_profile use or clear to change the default or return to your own name. Pass asBot for one write. Subagents can use separate bot profiles.';
 
 export async function install(rootPath, rawInput, options = {}) {
@@ -1190,6 +1191,7 @@ export async function install(rootPath, rawInput, options = {}) {
         result.initialImport = await syncOffer(root, { project_id: manifest.projectId }, manifest.client, base);
       } catch { result.initialImport = { offer: false, unavailable: true }; }
       if (result.initialImport.offer) result.next = 'After host verification, follow foundocs-initial-import using initialImport. Ask its question once unless sync was requested. Review before upload.';
+      result.afterConnection = afterConnectionGuidance;
     }
     return result;
   });
