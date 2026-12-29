@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.32",
+  "version": "0.7.33",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Agents suggest a personalized bot name and ask before creating a profile."
+    "summary": "Records the AI model behind document changes when the client runtime identifies it."
   },
   "type": "module",
   "bin": {
