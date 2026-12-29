@@ -35,6 +35,8 @@ Always communicate with the user and localize any suggested prompts into the use
 
 Use the actual creation date. Up to 1 MiB per Markdown body and 64 MiB per draft. If a project needs multiple drafts, show their scopes explicitly. Each review authorizes only its displayed selection.
 
+For syncs using `create_doc`, follow the [directory display title rules](../foundocs/references/document-operations.md#directory-display-titles). Only if the server advertises `directoryTitles` in the input schema, include each new parent on the first document created in it. Keep the review draft format unchanged.
+
 ## Review and import
 
 Use the pinned launcher from the adjacent foundocs skill for every action. Replace SETUP with the absolute private storage path. Use private stdin for drafts. Start a long-lived process:

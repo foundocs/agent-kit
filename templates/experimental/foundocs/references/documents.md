@@ -2,6 +2,8 @@
 
 Explicit user destinations and formats take precedence. Carry out requested writes directly. Keep existing repository spec conventions. Ask for approval before other unsolicited documents such as separate QA or handoff reports, naming the contents and purpose.
 
+On `create_doc`, use [`directoryTitles`](document-operations.md#directory-display-titles) only when advertised.
+
 For existing topics, follow [revisions](revisions.md). Update old claims in place, including summaries, examples and related guidance. Avoid dated addenda that leave conflicting instructions active.
 
 ## Global documents and knowledge
@@ -19,6 +21,6 @@ Lead with current decisions and effects. Preserve options, known reasons, tentat
 
 ## Discovery and storage
 
-- Reuse current reads. For a broader overview follow [project work](project-work.md) with get_project_context and view: "index-v2" alongside the rules index, otherwise view: "index". If an older server lacks index mode omit view. Fix authentication and project errors first. Index exposure needs no evaluation and missing entries do not prove absence. Use [search_docs and explore_docs](lookup.md) across active content before creating duplicates. Follow [document operations](document-operations.md) for batches, moves and archival.
+- Reuse current reads. For an overview follow [project work](project-work.md) with get_project_context and view: "index-v2" alongside the rules index, otherwise view: "index". If an older server lacks index mode omit view. Fix authentication and project errors first. Index exposure needs no evaluation and missing entries do not prove absence. Use [search_docs and explore_docs](lookup.md) across active content before creating duplicates. See [batches, moves and archival](document-operations.md).
 - For lasting rules, confirmed decisions, user-provided context and verified lessons, follow [knowledge capture](../../foundocs-capture-knowledge/SKILL.md) immediately. Reuse folders under docs/knowledge/{rules,decisions,learnings}/. Paths set automatic category tags. Write only authored userTags as tags, including matching labels. Never duplicate indexes or history locally.
 - Without new knowledge, skip collection calls, reports and skill loading. Never fetch whole conversations, load all documents or invoke other models or agents solely for collection.

@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.33",
+  "version": "0.7.34",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Records the AI model behind document changes when the client runtime identifies it."
+    "summary": "Agents give new and existing directories readable display titles."
   },
   "type": "module",
   "bin": {

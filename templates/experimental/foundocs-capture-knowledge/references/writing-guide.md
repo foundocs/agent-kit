@@ -12,6 +12,8 @@ Use a title and `tldr` that identify what future work should retrieve, with a fe
 
 ## New items
 
+For new topical subdirectories, follow the [directory display title rules](../../foundocs/references/document-operations.md#directory-display-titles). Never title the fixed knowledge folders.
+
 Use `create_doc` with a `.md` path under the matching `docs/knowledge/<category>/` directory. The folder determines the automatic tag: `decisions` → 결정, `learnings` → 배움, `rules` → 규칙. Omit kind and category when optional; where a unified schema requires them, use `kind: "document", category: null`. Use the same canonical shape for Shared writes. On a legacy server with separate roots and required knowledge fields, use its `kind: "knowledge"`, matching category and `knowledge/<category>/` path. See the main skill for capability discovery. Supply the required title, `tldr`, tags, Markdown body, creation date in `YYYY-MM-DD`, concise change reason and UUID `requestId` according to the discovered schema.
 
 The three category roots are fixed. Reuse an existing topical folder before creating another; nested paths such as `docs/knowledge/learnings/auth/session-expiry.md` and direct-root files such as `docs/knowledge/rules/testing.md` are both valid. Group related information rather than producing one small file or near-duplicate folder per fact. Do not change category merely to place an item in a convenient folder.

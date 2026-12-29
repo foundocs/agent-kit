@@ -6,6 +6,16 @@ For an authorized directory move of 1–50 project documents, read each target a
 
 Only when `move_docs` is absent and `move_knowledge` is advertised can a legacy server move a batch within one unchanged knowledge category using its legacy destination. If the requested batch operation is unavailable, explain its limits. Never emulate atomicity with independent writes.
 
+## Directory display titles
+
+Only when the connected server's advertised `create_doc` input schema includes `directoryTitles`, pass `directoryTitles: [{ directory, title }]` for all new parent directories in the same call (zero extra calls). During initial sync, include each new directory only on the first document created in it.
+
+Fill only empty titles. Never overwrite user-set titles. Skip `docs/knowledge`, `docs/knowledge/decisions`, `docs/knowledge/learnings` and `docs/knowledge/rules`. The app translates these four fixed names by UI language.
+
+Use the user's explicit directory name first. Otherwise use the user's primary conversation language, then the most common language of document titles in that directory, then English. Make slugs readable, e.g. `auth` → “인증”, `session-expiry` → “세션 만료”, `api-design` → “API Design”. Keep English proper nouns and technical terms when natural, even in Korean.
+
+Outside Dreaming, for existing untitled directories (including after `move_docs`), you may use `list_directory_titles` to find gaps and `set_directory_titles` to fill them. Use each tool only when advertised. On older servers omit unsupported fields and calls and continue document creation.
+
 ## Reading documents with get_doc
 
 Every `call` result is an envelope `{ok, data?, error?}` (MCP clients receive it as `structuredContent`). Check `ok` before reading `data` or `data.bodyMarkdown`; when `ok` is false, read `error.code` and `error.details` and do not treat the response as document content.
