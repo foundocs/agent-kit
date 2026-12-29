@@ -15,6 +15,8 @@ test('installed entry covers normal rules without the exception guide', () => {
     assert.match(entry, /cliPath/);
     assert.match(entry, /firstAuthorBot.*v1.*actor.name.*get_episode_revisions/);
     const configuration = assets.get(base + 'references/configuration.md');
+    assert.match(configuration, /action "suggest".*host.*Cursor/)
+    assert.match(configuration, /configured is true.*Wait for explicit consent/)
     assert.match(configuration, /onboard --root ROOT --client HOST/);
     assert.match(configuration, /Subagents.*asBot.*client-scoped/);
     assert.match(configuration, /firstAuthorBot.*omitted.*get_episode_revisions/);

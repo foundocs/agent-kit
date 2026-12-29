@@ -181,23 +181,23 @@ test('legacy and new credential namespaces never mix or override another scope',
   } finally { for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } }
 });
 
-test('legacy keep is prompted once across concurrent writes and leaves the server untouched except for writes', async t => {
+test('legacy own-name choice is prompted once across concurrent writes without creating a bot', async t => {
   const f = await botFixture(t, ['Codex']);
   await f.run({}, 'get_doc');
   assert.deepEqual(f.prompts, []);
-  f.answers.push('3');
+  f.answers.push('1');
   const results = await Promise.all([f.run(), f.run()]);
   assert.equal(f.prompts.length, 1);
-  assert.match(f.prompts[0], /codex.*봇 프로필이 설정돼 있지 않은데 설정할까요\?/s);
+  assert.match(f.prompts[0], /codex.*Would you like to use 'Alex's Codex'\?/s);
   assert.ok(results.every(result => result.name === 'capture_episode' && !result._meta));
-  assert.deepEqual(f.commands, []);
+  assert.deepEqual(f.commands, [{ action: 'list', includeDisplayName: true }]);
   const state = await f.state();
-  assert.equal(state.mode, 'keep');
+  assert.equal(state.mode, 'human');
   assert.ok(Date.parse(state.promptedAt));
   assert.equal(state.id, undefined);
 });
 
-for (const [names, answers, index] of [[[], ['1'], 0], [['Codex'], ['1'], 0], [['Codex', 'Muse'], ['2', '2'], 1]]) {
+for (const [names, answers, index] of [[[], ['2'], 0], [['Codex'], ['2'], 0], [['Codex', 'Muse'], ['3'], 1]]) {
   test('legacy author selection ' + JSON.stringify({ names, answers }), async t => {
     const f = await botFixture(t, names);
     f.answers.push(...answers);

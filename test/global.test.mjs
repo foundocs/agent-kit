@@ -55,6 +55,7 @@ test('global registration, default workspace, explicit workspace, ambiguity, and
   await assert.rejects(readFile(join(f.root, 'foundocs.json')), { code: 'ENOENT' });
   const created = await f.project('create');
   assert.equal(created.project.name, 'my-project');
+  assert.match(created.afterConnection, /bot_profile.*suggest.*configured.*consent/s);
   assert.match(await readFile(join(f.root, '.agents/skills/foundocs-capture-knowledge/SKILL.md'), 'utf8'), /verified reusable learnings/);
   assert.equal(created.workspace.id, first.id);
   const candidates = [1, 2].map(() => ({ id: randomUUID(), name: 'Shop' }));
