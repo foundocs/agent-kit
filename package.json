@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.34",
+  "version": "0.7.35",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Agents give new and existing directories readable display titles."
+    "summary": "Organize the connected project’s graph with a short request and reuse recent unchanged maps."
   },
   "type": "module",
   "bin": {
