@@ -117,6 +117,13 @@ For inspected targets, compare plausible same-category topic groups with their c
 - When a move is justified, submit it using the server-permitted disposition below. Do not stop at mentioning a possible folder or substitute only a related_to link. Preserve independent scopes and avoid one-file folders, cosmetic renames and repeated moves without a retrieval benefit.
 - Zero moves remain valid when the comparison supports retaining the current placement. Report that conclusion and its concrete basis; do not create folders or proposals just to fill a quota. If the assessment remains unprocessed, defer the stage and report the remaining scope rather than marking it completed.
 
+## Directory display titles
+
+After folder review, even at `minimal` cleanup intensity, check whether `dream_memory begin` reports `directoryTitlesSupported: true` or the server advertises `list_directory_titles`. Use only advertised tools and actions. On older servers skip unsupported calls and continue Dreaming.
+
+1. Call `list_directory_titles` with `untitledOnly: true`. Follow the [naming rules](document-operations.md#directory-display-titles). Skip `docs/knowledge`, `docs/knowledge/decisions`, `docs/knowledge/learnings` and `docs/knowledge/rules`. Fill only empty titles and never overwrite user-set titles.
+2. If any titles remain, submit them through `dream_memory` with `action: "set_directory_titles"` only when that action is advertised. Titles apply immediately and the owner can revert them.
+
 ## Folder moves and undo
 
 Knowledge has fixed `docs/knowledge/rules/`, `docs/knowledge/learnings/` and `docs/knowledge/decisions/` roots, with arbitrary topical nesting below them. Use the existing six stages for folder findings; do not add another stage or create empty folder records. Inspect live dream_memory policy before requesting an automatic move. If the connected server does not explicitly support server-verified same-category path-only updates, submit a review candidate instead. Tool presence or a client-side claim that a move is harmless is insufficient. Do not retry a missing capability with generic content writes.

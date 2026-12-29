@@ -87,6 +87,36 @@ function checkReadPolicy(text, name) {
 
 for (const preview of [false, true]) {
   const layout = preview ? 'experimental' : 'standard';
+  test(`FOU-500 / @DDT-18: ${layout} directory titles respect server capabilities and user names`, () => {
+    const assets = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
+    const read = path => assets.get('.agents/skills/' + path).replaceAll('`', '');
+    const refs = 'foundocs/references/';
+    for (const path of [refs + 'documents.md', 'foundocs-capture-knowledge/references/writing-guide.md',
+      'foundocs-initial-import/SKILL.md']) {
+      assert.match(read(path), /document-operations\.md#directory-display-titles/, path);
+    }
+    const operations = read(refs + 'document-operations.md').split('## Directory display titles')[1].split('## ')[0];
+    assert.match(operations, /Only when .*advertised create_doc input schema includes directoryTitles/);
+    assert.match(operations, /directoryTitles: \[\{ directory, title \}\].*new parent directories.*same call.*zero extra calls/);
+    assert.match(operations, /initial sync.*only on the first document/);
+    assert.match(operations, /explicit directory name.*primary conversation language.*most common language of document titles in that directory.*English/);
+    assert.match(operations, /auth → “인증”.*session-expiry → “세션 만료”.*api-design → “API Design”.*English proper nouns and technical terms/);
+    assert.match(operations, /Outside Dreaming.*move_docs.*list_directory_titles.*set_directory_titles.*only when advertised/);
+    assert.match(operations, /older servers omit unsupported fields and calls and continue document creation/);
+
+    const dream = read(refs + 'dreaming.md');
+    assert.match(dream, /## Folder organization review[^#]+## Directory display titles/);
+    const step = dream.split('## Directory display titles')[1].split('## ')[0];
+    assert.match(step, /minimal.*dream_memory begin.*directoryTitlesSupported: true or .*advertises list_directory_titles/);
+    assert.match(step, /only advertised tools and actions.*older servers skip unsupported calls and continue Dreaming/);
+    assert.match(step, /list_directory_titles with untitledOnly: true.*dream_memory with action: "set_directory_titles" only when that action is advertised/s);
+    assert.match(step, /apply immediately.*owner can revert/);
+    for (const section of [operations, step]) {
+      assert.match(section, /Skip docs\/knowledge, docs\/knowledge\/decisions, docs\/knowledge\/learnings and docs\/knowledge\/rules/);
+      assert.match(section, /Fill only empty titles.*never overwrite user-set titles/i);
+    }
+  });
+
   test(`FOU-432: ${layout} entry shows how to read missing lines after context`, () => {
     const entry = skillAssets('codex', preview).find(asset => asset.name.endsWith('/foundocs/SKILL.md')).content;
     const example = entry.match(/^("SETUP\/bin\/foundocs" \d+\.\d+\.\d+) context --root ROOT --client HOST .*"QUESTION"\n(# .*?)\n(.+)$/m);
