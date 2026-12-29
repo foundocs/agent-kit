@@ -10,12 +10,13 @@ export async function botFixture(t, names = []) {
   const root = join(home, 'project');
   await mkdir(root);
   const env = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
-  for (const key of [env, 'CI']) {
+  for (const key of [env, 'CI', 'LC_ALL']) {
     const old = process.env[key];
     t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
   }
   process.env[env] = home;
   delete process.env.CI;
+  process.env.LC_ALL = 'en_US.UTF-8';
   for (const stream of [process.stdin, process.stdout]) {
     const old = Object.getOwnPropertyDescriptor(stream, 'isTTY');
     Object.defineProperty(stream, 'isTTY', { configurable: true, writable: true, value: true });
@@ -30,7 +31,7 @@ export async function botFixture(t, names = []) {
     if (command.action === 'create') profiles.push({ name: command.name, id: randomUUID() });
     if (command.action === 'update') profiles.find(p => p.id === command.id).name = command.name;
     if (command.action === 'delete') profiles.splice(profiles.findIndex(p => p.id === command.id), 1);
-    return Response.json({ profiles });
+    return Response.json({ profiles, ...(command.includeDisplayName && { displayName: 'Alex' }) });
   });
   t.mock.method(Interface.prototype, 'question', async message => {
     prompts.push(message);

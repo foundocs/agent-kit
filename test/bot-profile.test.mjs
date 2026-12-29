@@ -144,3 +144,159 @@ test('explicit management keeps the default on update and clears it on deletion'
   assert.equal((await f.run())._meta, undefined);
   assert.deepEqual(f.prompts, []);
 });
+
+const botCall = async (f, args) => (await f.run(args, 'bot_profile')).structuredContent;
+
+test('suggestions use reliable host identity without changing installation or exposing raw account data', async t => {
+  const f = await botFixture(t);
+  for (const [client, host, label, image = 'Aveltar'] of [
+    ['codex', undefined, 'Codex', 'Codex'], ['claude', undefined, 'Claude Code', 'Claude'],
+    ['generic', 'Claude Desktop', 'Claude', 'Claude'], ['claude', 'Claude', 'Claude', 'Claude'],
+    ['generic', 'Claude Code', 'Claude Code', 'Claude'], ['generic', 'ChatGPT', 'ChatGPT'],
+    ['gemini', 'Gemini CLI', 'Gemini', 'Gemini'], ['gemini', 'Antigravity', 'Antigravity'],
+    ['gemini', undefined, 'Agent'], ['generic', 'Cursor', 'Cursor'],
+    ['grok-bot', undefined, 'Grok', 'Grok Bot'], ['generic', 'Grok', 'Grok', 'Grok Bot'],
+    ['generic', undefined, 'Agent'], ['generic', 'unknown', 'Agent'],
+  ]) {
+    f.options.client = client;
+    const { data } = await botCall(f, { action: 'suggest', host, language: 'en' });
+    assert.deepEqual(data, { configured: false, profiles: [], suggestion: {
+      name: "Alex's " + label, image, existingId: null, question: "Would you like to use 'Alex's " + label + "'?",
+    } });
+  }
+  assert.ok(f.commands.every(c => c.action === 'list' && c.includeDisplayName));
+  assert.deepEqual(f.profiles, []);
+  await assert.rejects(f.state(), { code: 'ENOENT' });
+});
+
+test('Korean, Unicode limit, missing name and old strict servers', async t => {
+  const f = await botFixture(t);
+  const ko = async () => (await botCall(f, { action: 'suggest', language: 'ko' })).data.suggestion;
+  let displayName = '벨로퍼트';
+  globalThis.fetch.mock.mockImplementation(async () => Response.json({ displayName, profiles: [] }));
+  assert.equal((await ko()).question, "'벨로퍼트의 Codex'로 할까요?");
+  displayName = '😀'.repeat(30);
+  assert.equal((await ko()).name, '😀'.repeat(16) + '의 Codex');
+  displayName = 'a'.repeat(32) + 'q\u0301';
+  assert.equal((await ko()).name, 'a'.repeat(32) + '의 Codex');
+  for (displayName of [null, '  ', undefined, 'x\ny']) assert.equal(await ko(), null);
+  const calls = [];
+  globalThis.fetch.mock.mockImplementation(async (_, init) => {
+    calls.push(JSON.parse(init.body));
+    return calls.length === 1 ? new Response(null, { status: 400 }) : Response.json({ profiles: [] });
+  });
+  assert.equal(await ko(), null);
+  assert.deepEqual(calls, [{ action: 'list', includeDisplayName: true }, { action: 'list' }]);
+});
+
+test('NFC and case-insensitive matches and racing creates require a separate use decision', async t => {
+  const f = await botFixture(t);
+  const existing = { id: randomUUID(), name: "ÉVA'S CODEX" };
+  let profiles = [existing];
+  const calls = [];
+  globalThis.fetch.mock.mockImplementation(async (_, init) => {
+    const command = JSON.parse(init.body);
+    calls.push(command.action);
+    if (command.action === 'create') {
+      profiles = [existing];
+      return new Response(null, { status: 409 });
+    }
+    return Response.json({ profiles, displayName: 'E\u0301va' });
+  });
+  const { data } = await botCall(f, { action: 'suggest' });
+  assert.equal(data.suggestion.existingId, existing.id);
+  const create = () => botCall(f, { action: 'create', name: "Éva's Codex", useNow: true });
+  assert.deepEqual((await create()).error.existing, existing);
+  assert.deepEqual(calls, ['list', 'list']);
+  profiles = [];
+  assert.deepEqual((await create()).error.existing, existing);
+  assert.deepEqual(calls.slice(-3), ['list', 'create', 'list']);
+  await assert.rejects(f.state(), { code: 'ENOENT' });
+  await botCall(f, { action: 'use', id: existing.id });
+  assert.deepEqual((await botCall(f, { action: 'suggest' })).data, { configured: true });
+  assert.equal((await f.state()).id, existing.id);
+});
+
+test('terminal cancellation and own name never create, saved human choice skips even the lookup', async t => {
+  const f = await botFixture(t);
+  process.env.LC_ALL = 'ko_KR.UTF-8';
+  f.answers.push('', '3', 'Muse', '아니요', '1');
+  await assert.rejects(onboardBots(f.options));
+  await assert.rejects(onboardBots(f.options));
+  await onboardBots(f.options);
+  assert.match(f.prompts[0], /'Alex의 Codex'로 할까요\?/);
+  assert.equal((await f.state()).mode, 'human');
+  assert.deepEqual((await botCall(f, { action: 'suggest' })).data, { configured: true });
+  assert.deepEqual(f.commands.map(c => c.action), ['list', 'list', 'list']);
+});
+
+test('terminal accepts a custom name only after confirmation', async t => {
+  const f = await botFixture(t);
+  f.answers.push('3', 'Muse Team', 'yes');
+  await onboardBots(f.options);
+  assert.match(f.prompts[2], /Would you like to use 'Muse Team'\?/);
+  assert.deepEqual(f.commands[1], { action: 'create', name: 'Muse Team', image: 'Codex' });
+  assert.equal((await f.state()).id, f.profiles[0].id);
+});
+
+test('terminal offers the existing suggestion without creating or renaming it', async t => {
+  const f = await botFixture(t, ["ALEX'S CODEX"]);
+  f.answers.push('2');
+  await onboardBots(f.options);
+  assert.match(f.prompts[0], /Existing bot \(ALEX'S CODEX\)/);
+  assert.doesNotMatch(f.prompts[0], /New bot/);
+  assert.equal((await f.state()).id, f.profiles[0].id);
+  assert.deepEqual(f.commands.map(c => c.action), ['list']);
+});
+
+test('terminal on an old server asks for a name and never invents one', async t => {
+  const f = await botFixture(t);
+  globalThis.fetch.mock.mockImplementation(async (_, init) => {
+    const cmd = JSON.parse(init.body);
+    f.commands.push(cmd);
+    return cmd.includeDisplayName ? new Response(null, { status: 400 }) : Response.json({ profiles: [] });
+  });
+  f.answers.push('1');
+  await onboardBots(f.options);
+  assert.match(f.prompts[0], /What name would you like to use\?/);
+  assert.doesNotMatch(f.prompts[0], /New bot|Alex/);
+  assert.deepEqual(f.commands, [{ action: 'list', includeDisplayName: true }, { action: 'list' }]);
+});
+
+test('host image is applied to a confirmed create without sending host metadata to the server', async t => {
+  const f = await botFixture(t);
+  const result = await botCall(f, { action: 'create', host: 'Grok Bot', name: "Alex's Grok", useNow: true });
+  assert.equal(result.data.defaultProfile.id, f.profiles[0].id);
+  assert.deepEqual(f.commands[1], { action: 'create', name: "Alex's Grok", image: 'Grok Bot' });
+});
+
+test('terminal accepts a suggestion with yes and preserves legacy keep choice', async t => {
+  const a = await botFixture(t);
+  a.answers.push('yes');
+  await onboardBots(a.options);
+  assert.deepEqual(a.profiles.map(p => p.name), ["Alex's Codex"]);
+
+  const existing = await botFixture(t, ["alex's codex"]);
+  existing.answers.push('예');
+  await onboardBots(existing.options);
+  assert.equal(existing.profiles.length, 1);
+  assert.equal((await existing.state()).id, existing.profiles[0].id);
+  assert.match(existing.prompts[0], /already exists/);
+
+  const legacy = await botFixture(t);
+  legacy.answers.push('4');
+  const result = await legacy.run();
+  assert.equal((await legacy.state()).mode, 'keep');
+  assert.equal(legacy.profiles.length, 0);
+  assert.equal(result._meta, undefined);
+  await legacy.run();
+  assert.equal(legacy.prompts.length, 1);
+});
+
+test('terminal language follows the saved account language', async t => {
+  const f = await botFixture(t);
+  globalThis.fetch.mock.mockImplementation(async () => Response.json({ profiles: [], displayName: '민준', language: 'ko' }));
+  f.answers.push('1');
+  await onboardBots(f.options);
+  assert.match(f.prompts[0], /'민준의 Codex'로 할까요\?/);
+});

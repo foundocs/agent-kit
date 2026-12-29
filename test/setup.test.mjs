@@ -461,20 +461,20 @@ test('private-stdin install gives an interactive follow-up and switching guidanc
   const f = await fixture(t);
   const result = await install(f.root, f.input, f.options);
   assert.deepEqual(result.author.cliArgs, [currentVersion, 'onboard', '--root', f.root, '--client', 'codex']);
-  assert.match(result.author.next, /bot_profile.*asBot.*Subagents/);
+  assert.match(result.author.next, /bot_profile.*suggest.*consent.*subagents.*asBot/s);
 });
 
-for (const [client, name] of [['codex', 'Codex'], ['claude', 'Claude'], ['gemini', 'Gemini'], ['grok-bot', 'Grok Bot'], ['generic', 'Foundocs']]) {
-  test(client + ' creates a client bot only on empty-account onboarding and asks once', async t => {
+for (const [client, name] of [['codex', 'Codex'], ['claude', 'Claude Code'], ['gemini', 'Agent'], ['grok-bot', 'Grok'], ['generic', 'Agent']]) {
+  test(client + ' creates an approved personalized bot and asks once', async t => {
     const f = await botFixture(t);
     f.options.client = client;
     f.answers.push('2');
     await onboardBots(f.options);
     await onboardBots(f.options);
     assert.deepEqual(f.commands.map(c => c.action), ['list', 'create']);
-    assert.equal(f.commands[1].name, name);
+    assert.equal(f.commands[1].name, "Alex's " + name);
     assert.equal(f.prompts.length, 1);
-    assert.match(f.prompts[0], /본인 이름.*봇 프로필/s);
+    assert.match(f.prompts[0], /My own name.*New bot/s);
     assert.ok(f.prompts[0].includes(name));
     assert.equal((await f.run())._meta['io.foundocs/bot'].id, f.profiles[0].id);
   });
@@ -489,7 +489,7 @@ for (const choice of ['1', '3']) test('existing bots require explicit author cho
   assert.equal(state.mode, choice === '1' ? 'human' : 'bot');
   assert.equal(state.id, choice === '1' ? undefined : f.profiles[1].id);
   assert.equal((await f.run())._meta?.['io.foundocs/bot'].id, state.id);
-  assert.deepEqual(f.commands, [{ action: 'list' }]);
+  assert.deepEqual(f.commands, [{ action: 'list', includeDisplayName: true }]);
   assert.equal(f.prompts.length, 1);
 });
 
@@ -506,7 +506,7 @@ test('interactive onboarding uses the MCP scope and the configured client withou
     const request = JSON.parse(init.body);
     if (String(url).endsWith('/bot-profiles')) {
       actions.push(request);
-      return Response.json({ profiles: request.action === 'list' ? [] : [{ id: otherAttempt, name: request.name }] });
+      return Response.json({ displayName: 'Alex', profiles: request.action === 'list' ? [] : [{ id: otherAttempt, name: request.name }] });
     }
     if (request.method.startsWith('notifications/')) return new Response(null, { status: 202 });
     const result = request.method === 'initialize'
@@ -520,6 +520,6 @@ test('interactive onboarding uses the MCP scope and the configured client withou
     assert.equal(result.status, 'configured');
   }
   assert.equal(bots.prompts.length, 1);
-  assert.deepEqual(actions, [{ action: 'list' }, { action: 'create', name: 'Claude', image: 'Claude' }]);
+  assert.deepEqual(actions, [{ action: 'list', includeDisplayName: true }, { action: 'create', name: "Alex's Claude Code", image: 'Claude' }]);
   assert.deepEqual(await readFile(saved.credentialPath), before);
 });
