@@ -1,3 +1,4 @@
+import { detectRuntimeModel } from './model-detect.mjs';
 // Bundled once at publication, copied into private storage at installation.
 // Codex reserves Authorization in http_headers_helper. Its stdio transport
 // therefore uses this local adapter to authenticate to the unchanged remote MCP.
@@ -206,7 +207,13 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
       const defaults = { ...argumentDefaults?.get(name) };
       if (args?.view !== 'index' && args?.view !== 'index-v2') delete defaults.includeRetrievalContext;
       const forwarded = Object.keys(defaults).length > 0 ? { ...params, arguments: { ...defaults, ...args } } : params;
-      return await withBots(forwarded, { ...botOptions(binding), send: data => remote.callTool(data) });
+      return await withBots(forwarded, { ...botOptions(binding), send: async data => {
+        // Record which model made this change when the host runtime identifies it; otherwise keep an agent's own claim, marked as reported.
+        const runtime = await detectRuntimeModel();
+        const claimed = data._meta?.['io.foundocs/model'];
+        const model = runtime ?? (claimed && typeof claimed === 'object' && typeof claimed.model === 'string' ? { model: claimed.model, source: 'reported' } : undefined);
+        return remote.callTool(model ? { ...data, _meta: { ...data._meta, 'io.foundocs/model': model } } : data);
+      } });
     }
     catch (error) { throw requestError(error, params.name); }
   }
