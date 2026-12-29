@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { SourceVersions } from '../src/focused-read.mjs';
 import { projectTools } from '../src/project-tools.mjs';
 import { install, UUID } from '../src/setup.mjs';
 
@@ -12,7 +13,7 @@ const excerpt = 'Keep records for 28 days.';
 const path = 'docs/retention.md';
 const endpoint = 'https://example.test/mcp';
 
-async function lookup(t, { experimental = false, semanticHit = true, ranked = true, flags, query = question } = {}) {
+async function lookup(t, { experimental, semanticHit = true, ranked = true, expand = false, flags, query = question } = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-direct-')));
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = join(base, 'project'), storageDir = join(base, 'private');
@@ -25,12 +26,12 @@ async function lookup(t, { experimental = false, semanticHit = true, ranked = tr
     storageDir, probeClient: async () => ({}), diagnose: async () => ({}),
     fetch: async () => Response.json({ value: 'private_context_test_key', projectId, workspaceId }),
   });
-  if (experimental) await writeFile(join(root, 'foundocs.json'), JSON.stringify({ project_id: projectId, experimental }));
+  if (experimental !== undefined) await writeFile(join(root, 'foundocs.json'), JSON.stringify({ project_id: projectId, experimental }));
 
   // Advertise both indexes so a needless discovery call cannot hide behind a missing capability.
   const tools = ['get_rules_index', 'get_project_context', 'semantic_search_docs', 'explore_docs'].map(name => ({
     name, inputSchema: { type: 'object' },
-    ...(name === 'explore_docs' && ranked && { description: 'evidence --ranked --focus' }),
+    ...(name === 'explore_docs' && ranked && { description: 'evidence --ranked --focus' + (expand ? ' --expand' : '') }),
   }));
   const calls = [], methods = [], unexpectedUrls = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -50,17 +51,18 @@ async function lookup(t, { experimental = false, semanticHit = true, ranked = tr
       result = { tools };
     } else {
       calls.push(params);
+      const expanded = params.arguments.command?.startsWith('evidence --ranked --focus --expand ');
       const data = params.name === 'semantic_search_docs'
         ? { status: 'ready', items: semanticHit ? [{ path, version: 2, excerpt }] : [] }
         : experimental ? {
-          output: 'Evidence: ranked matched\n' + JSON.stringify({ path, line: 3, score: 1, text: excerpt }),
-          complete: true, confidence: 'strong', sources: [{ path: '/' + path, scopedPath: path, version: 2 }],
+          output: 'Evidence: ranked matched\n' + JSON.stringify({ path, line: 3, score: 1, text: excerpt, ...(expanded && { expanded: true, startLine: 3, endLine: 3 }) }),
+          complete: true, confidence: 'strong', sources: [{ path: '/' + path, scopedPath: path, version: 2, versionToken: '"guide:2"' }],
         } : { output: excerpt };
       result = { content: [], structuredContent: { ok: true, data } };
     }
     return Response.json({ jsonrpc: '2.0', id, result });
   });
-  const answer = await projectTools('context', ['--root', root, '--client', 'codex', ...(flags ?? (experimental ? ['--compact', '--brief'] : [])), '--', query], storageDir, true);
+  const answer = await projectTools('context', ['--root', root, '--client', 'codex', ...(flags ?? (experimental ? ['--compact', '--brief'] : [])), '--', ...[query].flat()], storageDir, true);
   assert.deepEqual(unexpectedUrls, []);
   assert.deepEqual(methods, ['initialize', 'tools/list', ...calls.map(() => 'tools/call')]);
   for (const { arguments: args } of calls) {
@@ -111,4 +113,116 @@ test('focused JSON labels the command even without brief rendering', async t => 
   const { answer, calls } = await lookup(t, { experimental: true, flags: [], query: '😀'.repeat(512) });
   assert.equal(answer.search, 'ranked focus');
   assert.match(calls[0].arguments.command, /^evidence --ranked --focus /);
+});
+
+test('signed explorer continuation delegates logical read tracking to the server', async t => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-continued-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const root = join(base, 'project'), storageDir = join(base, 'private');
+  const projectId = randomUUID(), workspaceId = randomUUID();
+  await mkdir(root);
+  await install(root, {
+    version: 1, client: 'codex', projectId, workspaceId, attemptId: randomUUID(), code: 'private_context_test_code',
+    exchangeUrl: 'https://example.test/exchange', mcpUrl: endpoint,
+  }, {
+    storageDir, probeClient: async () => ({}), diagnose: async () => ({}),
+    fetch: async () => Response.json({ value: 'private_context_test_key', projectId, workspaceId }),
+  });
+  await writeFile(join(root, 'foundocs.json'), JSON.stringify({ project_id: projectId, experimental: true }));
+  const cursor = 'r1.opaque.server', versionToken = '"A:3"', calls = [];
+  const receipts = new SourceVersions();
+  const book = receipts.bind(undefined, projectId);
+  book.remember('docs/a.md', 3, versionToken);
+  book.save('123456abcdef', { question: 'read docs/a.md@3:1', expected: versionToken, cursor, skip: 0 });
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(String(url), endpoint);
+    if (init.method !== 'POST') return new Response(null, { status: 405 });
+    const { id, method, params } = JSON.parse(init.body);
+    if (method.startsWith('notifications/')) return new Response(null, { status: 202 });
+    let result;
+    if (method === 'initialize') {
+      result = { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'paging', version: '1' } };
+    } else if (method === 'tools/list') {
+      result = { tools: [{ name: 'explore_docs', inputSchema: { type: 'object' }, description: 'evidence --ranked --focus' }] };
+    } else {
+      calls.push(params.arguments);
+      const data = { output: 'tail', complete: true, sources: [{ path: '/docs/a.md', version: 3, versionToken }] };
+      result = { content: [], structuredContent: { ok: true, data } };
+    }
+    return Response.json({ jsonrpc: '2.0', id, result });
+  });
+  const { rendered } = await projectTools('context', [
+    '--root',root,'--client','codex','--brief','--batch','--focused','--compact','--',
+    'more 123456abcdef','read docs/a.md@3:1',
+  ],storageDir,true,receipts);
+  assert.equal(calls.length,2);
+  const [cont, fresh] = calls;
+  assert.equal(cont.cursor, cursor);
+  for (const key of ['readId','taskId','purpose']) assert.equal(Object.hasOwn(cont,key),false);
+  for (const args of calls) {
+    assert.equal(args.scope,'project');
+    assert.equal(args.project_id,projectId);
+    assert.equal(args.versionToken,versionToken);
+  }
+  assert.match(fresh.readId,UUID);
+  assert.match(fresh.taskId,UUID);
+  assert.ok(fresh.purpose);
+  assert.match(rendered,/tail/);
+  assert.doesNotMatch(rendered,/opaque/);
+});
+
+for (const experimental of [undefined, false, 'true', 1, { experimental: true }]) {
+  test('a capable server stays standard when experimental is ' + JSON.stringify(experimental), async t => {
+    const { answer, calls } = await lookup(t, { experimental, expand: true, flags: ['--compact', '--brief'] });
+    assert.equal(answer.search, 'standard semantic_search_docs (experimental disabled)');
+    assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs']);
+    assert.equal(calls[0].arguments.experimental, undefined);
+  });
+}
+
+test('standard bypasses expanded brief even with the opt-in and server support', async t => {
+  const { answer, calls } = await lookup(t, { experimental: true, expand: true, flags: ['--standard', '--compact', '--brief'] });
+  assert.equal(answer.search, 'standard semantic_search_docs (--standard)');
+  assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs']);
+});
+
+test('a JSON lookup retains the focused wire format when expansion is available', async t => {
+  const { answer, calls } = await lookup(t, { experimental: true, expand: true, flags: [] });
+  assert.equal(calls[0].arguments.command, 'evidence --ranked --focus ' + JSON.stringify(question) + ' /docs');
+  assert.equal(answer.search, 'ranked focus');
+  assert.equal(answer.result.data.expanded, undefined);
+});
+
+for (const flags of [['--brief'], ['--compact','--brief'], ['--brief','--batch'], ['--brief','--batch','--compact'], ['--brief','--batch','--focused']]) {
+  test('negotiate expanded evidence for ' + flags.join(' '), async t => {
+    const questions = flags.includes('--batch') ? [question, question] : [question];
+    const { answer, calls } = await lookup(t, { experimental: true, expand: true, flags, query: questions });
+    assert.equal(calls.length, questions.length);
+    assert.equal(new Set(calls.map(c => c.arguments.taskId)).size, questions.length);
+    assert.equal(new Set(calls.map(c => c.arguments.readId)).size, questions.length);
+    for (const { name, arguments: args } of calls) {
+      assert.equal(name, 'explore_docs');
+      assert.equal(args.experimental, true);
+      assert.equal(args.command, 'evidence --ranked --focus --expand ' + JSON.stringify(question) + ' /docs');
+      assert.ok(answer.rendered.includes(args.taskId));
+    }
+    assert.equal(answer.rendered.split(excerpt).length, 2);
+    if (questions.length === 2) assert.match(answer.rendered, /same passage as result 1/);
+  });
+}
+
+test('an older focused server keeps independent rendering for every result', async t => {
+  const { answer, calls } = await lookup(t, { experimental: true, flags: ['--brief','--batch','--focused','--compact'], query: [question, question] });
+  assert.equal(calls.length, 2);
+  for (const [i, { arguments: args }] of calls.entries()) {
+    assert.equal(args.command, 'evidence --ranked --focus ' + JSON.stringify(question) + ' /docs');
+    assert.ok(answer.rendered.includes((i + 1) + ' ' + args.taskId + ' keyword strong [ranked focus]'));
+  }
+  assert.equal(answer.rendered.split(excerpt).length, 3);
+});
+
+test('read, more and find remain ordinary queries without an explicit focused MCP session', async t => {
+  const query = ['read docs/retention.md@2:3', 'more 123456abcdef', 'find docs/retention.md records'];
+  const { calls } = await lookup(t, { experimental: true, expand: true, flags: ['--brief','--batch','--focused'], query });
+  assert.deepEqual(calls.map(c => c.arguments.command), query.map(q => 'evidence --ranked --focus --expand ' + JSON.stringify(q) + ' /docs'));
 });

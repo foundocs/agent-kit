@@ -67,13 +67,18 @@ function resultBody(result) {
   return result.structuredContent ?? result.content;
 }
 
-async function context(client, available, projectId, question, { ranked, brief, decode = resultBody, focused, fallback }) {
+async function context(client, available, projectId, question, { ranked, brief, decode = resultBody, focused, expand, fallback, receipts }) {
   const taskId = randomUUID();
-  const read = (name, args) => client.callTool({ name, arguments: { project_id: projectId,
-    taskId, readId: randomUUID(), purpose: 'Answer a project question', ...args } });
+  const read = (name, args) => {
+    // The server restores the original tracking tuple from a signed cursor.
+    // A fresh task ID here would conflict with that logical read.
+    const continuing = focused && receipts && name === 'explore_docs' && args.cursor?.startsWith('r1.');
+    const tracking = continuing ? {} : { taskId, readId: randomUUID(), purpose: 'Answer a project question' };
+    return client.callTool({ name, arguments: { project_id: projectId, ...tracking, ...args } });
+  };
   if (focused) {
     const { rankedContext } = await import('./ranked-context.mjs');
-    return rankedContext({ taskId, question, read, resultBody: decode, focused: true });
+    return rankedContext({ taskId, question, read, resultBody: decode, focused: true, receipts, expand });
   }
   if (ranked) {
     const { compactContext } = await import('./compact-context.mjs');
@@ -132,7 +137,7 @@ async function toolInput(input, optional = false) {
   return parseJson(input, 'tool input');
 }
 
-export async function projectTools(operation, argv, defaultStorage, renderBrief = false) {
+export async function projectTools(operation, argv, defaultStorage, renderBrief = false, receipts) {
   if (operation === 'experimental' || operation === 'feedback') {
     const { values, positionals } = parseArgs({
       args: argv, allowPositionals: true, options: { root: { type: 'string', multiple: true } },
@@ -219,13 +224,15 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
       return { status: 'configured', next: authorGuidance };
     }
     if (operation === 'context') {
-      if (!fallback && !tools.some(t => t.name === 'explore_docs' &&
-        typeof t.description === 'string' && t.description.includes('evidence --ranked'))) {
+      const explorer = tools.find(t => t.name === 'explore_docs')?.description;
+      if (!fallback && !(typeof explorer === 'string' && explorer.includes('evidence --ranked'))) {
         fallback = 'server lacks evidence --ranked';
       }
       const ranked = !fallback;
-      const focused = ranked && !!renderer && tools.some(t =>
-        t.name === 'explore_docs' && t.description?.includes('evidence --ranked --focus'));
+      // Only the experimental brief renderer negotiates new wire formats.
+      // The JSON API and --standard retain their existing request shapes.
+      const focused = ranked && !!renderer && explorer.includes('evidence --ranked --focus');
+      const expand = focused && explorer.includes('evidence --ranked --focus --expand');
       if (values.focused && !focused) throw new SetupError('input', 'Focused search requires server support.');
       if (values.batch) {
         if (!ranked) throw new SetupError('input', 'Batch context requires ranked evidence support.');
@@ -234,14 +241,16 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
             throw new SetupError('input','Search failed. Retry the batch or use --standard for one question.');
           return result.structuredContent ?? result.content;
         };
+        // Only the long-lived, explicitly focused companion has a receipt store.
+        const book = values.focused && receipts?.bind(binding.workspace_id, binding.project_id);
         const results = await contextBatch(positionals,
-          q => context(client, tools, binding.project_id, q, { ranked, brief: true, decode, focused }));
+          q => context(client, tools, binding.project_id, q, { ranked, brief: true, decode, focused, expand, receipts: book }));
         const update = await updateNotice(client, tools, binding.project_id, values['session-id']);
         if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
-        return { rendered: results.map((r, i) => (i + 1) + ' ' + renderer.briefContext(r)).join('\n') };
+        return { rendered: renderer.renderBatch(results) };
       }
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0], { ranked, brief: values.brief && renderBrief, focused, fallback }),
+        context(client, tools, binding.project_id, positionals[0], { ranked, brief: values.brief && renderBrief, focused, expand, fallback }),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;

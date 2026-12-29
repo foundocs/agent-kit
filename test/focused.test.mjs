@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {SourceVersions} from '../src/focused-read.mjs';
 import {contextBatch} from '../src/project-tools.mjs';
 import {rankedContext, briefContext} from '../src/ranked-context.mjs';
 
@@ -16,18 +17,18 @@ test('serial focus waits for each lookup and stops on error', async () => {
   assert.deepEqual(log,['first','stop']);
 });
 
-async function run(question, rows) {
+async function run(question, rows, expand = false) {
   let calls=0;
   const read = async (tool,args) => {
     assert.equal(tool,'explore_docs');
     assert.equal(args.experimental,true);
-    assert.equal(args.command,'evidence --ranked --focus '+JSON.stringify(question)+' /docs');
+    assert.equal(args.command,'evidence --ranked --focus '+(expand ? '--expand ' : '')+JSON.stringify(question)+' /docs');
     calls++;
     const sources=[{id:'d',path:'/docs/source.md',scopedPath:'docs/source.md',version:8}];
     const output='Evidence: ranked matched\n'+rows.map(r=>JSON.stringify({path:'docs/source.md',score:1,line:2,...r})).join('\n');
     return {structuredContent:{ok:true,data:{complete:true,sources,output}}};
   };
-  const answer=await rankedContext({taskId:'a',question,semantic:true,focused:true,read,resultBody:r=>r.structuredContent});
+  const answer=await rankedContext({taskId:'a',question,semantic:true,focused:true,expand,read,resultBody:r=>r.structuredContent});
   assert.equal(calls,1);
   return answer;
 }
@@ -63,4 +64,28 @@ test('retain English exceptions that qualify a numeric limit', async () => {
   const text='Archive retention lasts 28 days. '+'General information. '.repeat(8)+'However, locked records are exempt.';
   const answer=await run('How many days of archive retention?', [{project:true,text}]);
   assert.equal(answer.result.data.items[0].excerpt,text);
+});
+
+test('metadata containing the body does not replace its citable line',async()=>{
+  const text='Trial retention is 7 days.';
+  const a=await run('retention on trial',[
+    {project:true,concise:true,startLine:2,endLine:2,text,summary:text+' Other tiers vary.'}
+  ],true);
+  assert.equal(a.result.data.items.at(-1).lines,'2-2');
+  assert.equal(a.result.data.items.at(-1).excerpt,text);
+});
+
+test('an invalid quoted range does not become an unrelated keyword query',async()=>{
+  const r=await rankedContext({taskId:'a',question:'read "docs/source.md"@3:0',focused:true,
+    receipts:new SourceVersions().bind('workspace','project'),read:()=>assert.fail('unexpected request')});
+  assert.match(r.readText,/Invalid/);
+});
+
+test('a condition that does not repeat the query remains attached to the rule', async () => {
+  const text='Schedules start with jobs ordered by their execution time and then the priority provided at submission. If equal, prefer the oldest.';
+  const a=await run('execution time of schedules',[
+    {project:true,concise:true,startLine:2,endLine:2,text}
+  ],true);
+  assert.equal(a.result.data.items[0].excerpt,text);
+  assert.match(briefContext(a),/If equal, prefer the oldest/);
 });
