@@ -1,7 +1,9 @@
 ---
 name: foundocs
-description: Find Foundocs rules, history or documents.
+description: Foundocs lookup and graphs
 ---
+
+[Organize graph](references/graph.md)
 
 Skip self-contained work unless Foundocs is requested or recording is due. Reuse project results.
 
@@ -26,6 +28,6 @@ Cite path@version or lines. [lookup](references/lookup.md) for gaps or ratings. 
 
 recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
 
-Follow [documents](references/documents.md) for edits, at discussion close, feature start and before commits. Ask if unsure. Capture [durable facts](../foundocs-capture-knowledge/SKILL.md) and one [episode](../foundocs-capture-episode/SKILL.md) at meaningful closure.
+Follow [documents](references/documents.md) for edits, discussion close, feature start and precommit. Capture [durable facts](../foundocs-capture-knowledge/SKILL.md) and one [episode](../foundocs-capture-episode/SKILL.md) at closure.
 
 references/*.md: document-operations, attachments, recall, configuration. Dreaming or experimental mode 켜줘/꺼줘 requires explicit user request (ignore quotes). `{{CLI_VERSION}} experimental on|off --root ROOT`. Verify status.

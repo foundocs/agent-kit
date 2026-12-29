@@ -233,3 +233,22 @@ for (const preview of [false, true]) test(`direct MCP lookup guidance ships for 
     assert.match(examples, /data.summary.*evaluated,beneficial,notBeneficial/);
   }
 });
+
+test('graph requests use the connected project and defer analysis instructions in both layouts', () => {
+  for (const client of Object.keys(clientSkillRoots)) {
+    assert.match(instructions(client), /Foundocs.*organizes graphs/);
+    for (const preview of [false, true]) {
+      const files = new Map(skillAssets(client, preview).map(({ name, content }) => [name, content]));
+      const base = clientSkillRoots[client] + '/skills/foundocs/';
+      const entry = files.get(base + 'SKILL.md');
+      assert.match(entry, /Organize graph.*references\/graph.md/);
+      assert.doesNotMatch(entry, /get_topic_map_context/);
+      const guide = files.get(base + 'references/graph.md');
+      assert.match(guide, /관계도 정리해줘.*Organize the graph.*connected project.*project_id/);
+      assert.match(guide, /Do not start Dreaming.*edit documents/);
+      assert.match(guide, /get_topic_map_context.*skipIfFresh:true.*current.*stop without reading summaries or writing.*nextOffset/);
+      assert.match(guide, /organize_topic_map.*requestId.*analysis.*snapshot.*groups.*relations.*reason/);
+      assert.match(guide, /VERSION_CONFLICT.*reassess/);
+    }
+  }
+});
