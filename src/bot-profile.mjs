@@ -17,7 +17,7 @@ export const botTool = {
     project_id: { type: 'string', format: 'uuid' }, action: { type: 'string', enum: ['list', 'suggest', 'create', 'update', 'delete', 'use', 'clear'] },
     id: { type: 'string', format: 'uuid' }, name: { type: 'string', minLength: 1, maxLength: 40 },
     language: { type: 'string', enum: ['en', 'ko'] },
-    host: { type: 'string', description: 'Actual runtime for suggest or create, e.g. Claude, Claude Code, ChatGPT, Cursor, Antigravity. Omit if unsure. Never infer from keys or installed software.' },
+    host: { type: 'string', description: 'Actual runtime for suggest or create, e.g. Claude, Claude Code, ChatGPT, Cursor, Antigravity. Omit if unsure; the gemini client then defaults to Gemini. Pass Antigravity only when reliably known. Never infer from keys or installed software.' },
     image: { type: 'string', enum: photos }, useNow: { type: 'boolean' },
   } },
   annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
@@ -90,8 +90,8 @@ async function question(message) {
   finally { rl.close(); }
 }
 
-// Gemini CLI and Antigravity share an installation. Only the caller can distinguish them.
-const installed = { codex: 'Codex', claude: 'Claude Code', 'grok-bot': 'Grok' };
+// Gemini CLI and Antigravity share an installation. Use Gemini unless the caller reports Antigravity.
+const installed = { codex: 'Codex', claude: 'Claude Code', gemini: 'Gemini', 'grok-bot': 'Grok' };
 const hosts = new Map([
   ['codex', 'Codex'], ['codex app', 'Codex'], ['codex cli', 'Codex'],
   ['claude', 'Claude'], ['claude desktop', 'Claude'], ['claude chat', 'Claude'],

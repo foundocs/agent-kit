@@ -464,7 +464,7 @@ test('private-stdin install gives an interactive follow-up and switching guidanc
   assert.match(result.author.next, /bot_profile.*suggest.*consent.*subagents.*asBot/s);
 });
 
-for (const [client, name] of [['codex', 'Codex'], ['claude', 'Claude Code'], ['gemini', 'Agent'], ['grok-bot', 'Grok'], ['generic', 'Agent']]) {
+for (const [client, name] of [['codex', 'Codex'], ['claude', 'Claude Code'], ['gemini', 'Gemini'], ['grok-bot', 'Grok'], ['generic', 'Agent']]) {
   test(client + ' creates an approved personalized bot and asks once', async t => {
     const f = await botFixture(t);
     f.options.client = client;

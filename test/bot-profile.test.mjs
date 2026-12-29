@@ -154,7 +154,7 @@ test('suggestions use reliable host identity without changing installation or ex
     ['generic', 'Claude Desktop', 'Claude', 'Claude'], ['claude', 'Claude', 'Claude', 'Claude'],
     ['generic', 'Claude Code', 'Claude Code', 'Claude'], ['generic', 'ChatGPT', 'ChatGPT'],
     ['gemini', 'Gemini CLI', 'Gemini', 'Gemini'], ['gemini', 'Antigravity', 'Antigravity'],
-    ['gemini', undefined, 'Agent'], ['generic', 'Cursor', 'Cursor'],
+    ['gemini', undefined, 'Gemini', 'Gemini'], ['generic', 'Cursor', 'Cursor'],
     ['grok-bot', undefined, 'Grok', 'Grok Bot'], ['generic', 'Grok', 'Grok', 'Grok Bot'],
     ['generic', undefined, 'Agent'], ['generic', 'unknown', 'Agent'],
   ]) {
@@ -299,4 +299,28 @@ test('terminal language follows the saved account language', async t => {
   f.answers.push('1');
   await onboardBots(f.options);
   assert.match(f.prompts[0], /'민준의 Codex'로 할까요\?/);
+});
+
+test('shared gemini client defaults to Gemini unless Antigravity is reliably reported', async t => {
+  for (const [language, host, expected] of [
+    ['ko', undefined, '민준의 Gemini'],
+    ['en', undefined, "민준's Gemini"],
+    ['ko', 'Antigravity', '민준의 Antigravity'],
+    ['en', 'Antigravity', "민준's Antigravity"],
+  ]) {
+    const f = await botFixture(t);
+    f.options.client = 'gemini';
+    globalThis.fetch.mock.mockImplementation(async () => Response.json({ profiles: [], displayName: '민준', language }));
+    const { data } = await botCall(f, { action: 'suggest', language, ...(host === undefined ? {} : { host }) });
+    assert.equal(data.suggestion.name, expected);
+    if (host === undefined) {
+      f.answers.push('1');
+      await onboardBots(f.options);
+      assert.ok(f.prompts[0].includes(expected));
+    }
+    assert.deepEqual(f.profiles, []);
+  }
+  const unknown = await botFixture(t);
+  unknown.options.client = 'generic';
+  assert.equal((await botCall(unknown, { action: 'suggest', language: 'en' })).data.suggestion.name, "Alex's Agent");
 });
