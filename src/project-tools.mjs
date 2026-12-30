@@ -1,7 +1,8 @@
 import { cliError } from './cli-error.mjs';
 import { interactive } from './bot-profile.mjs';
 import { ruleView } from './rule-view.mjs';
-import { experimentalSearch, feedbackEnabled, isClient } from './skill-assets.mjs';
+import { searchProfile } from './search-profile.mjs';
+import { feedbackEnabled, isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -53,8 +54,8 @@ export async function openProject(rootPath, { client = 'codex', storageDir } = {
       }
       if (name !== 'explore_docs' || args.experimental !== true) return send();
       return projectBinding(root).then(({ binding: current }) => {
-        if (current.project_id !== binding.project_id || !experimentalSearch(current))
-          throw new SetupError('input', 'Experimental search is disabled in this project.');
+        if (current.project_id !== binding.project_id || current.workspace_id !== binding.workspace_id)
+          throw new SetupError('input', 'The project binding changed. Reopen the project.');
         return send();
       });
     },
@@ -67,20 +68,22 @@ function resultBody(result) {
   return result.structuredContent ?? result.content;
 }
 
-async function context(client, available, projectId, question, { ranked, brief, decode = resultBody, focused, expand, fallback, receipts }) {
+async function context(client, available, projectId, question, { profile, brief, decode = resultBody, fallback, receipts }) {
+  const { focused, expand } = profile ?? {};
   const taskId = randomUUID();
   const read = (name, args) => {
     // The server restores the original tracking tuple from a signed cursor.
     // A fresh task ID here would conflict with that logical read.
     const continuing = focused && receipts && name === 'explore_docs' && args.cursor?.startsWith('r1.');
     const tracking = continuing ? {} : { taskId, readId: randomUUID(), purpose: 'Answer a project question' };
-    return client.callTool({ name, arguments: { project_id: projectId, ...tracking, ...args } });
+    return client.callTool({ name, arguments: { project_id: projectId, ...tracking, ...args },
+      _meta: { 'io.foundocs/search': profile?.protocol ?? 'standard-v1' } });
   };
   if (focused) {
     const { rankedContext } = await import('./ranked-context.mjs');
     return rankedContext({ taskId, question, read, resultBody: decode, focused: true, receipts, expand });
   }
-  if (ranked) {
+  if (profile) {
     const { compactContext } = await import('./compact-context.mjs');
     const response = await compactContext({ taskId, question, available, read, resultBody: decode, brief });
     if (response) return response;
@@ -164,9 +167,9 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   const { root, binding } = await projectBinding(values.root ?? '');
   if (values.focused && !values.batch) throw new SetupError('input','--focused requires --batch.');
   if (values.batch) {
-    if (!experimentalSearch(binding) || !values.brief || values.standard || !renderBrief ||
+    if (!values.brief || values.standard || !renderBrief ||
         !positionals.length || positionals.length > 10 || positionals.some(q => !q.trim() || Array.from(q).length > 512))
-      throw new SetupError('input', 'Experimental --batch requires --brief and 1–10 questions of up to 512 characters.');
+      throw new SetupError('input', '--batch requires --brief and 1–10 questions of up to 512 characters.');
   } else if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
   }
@@ -180,15 +183,10 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
       (!values.compact || values.name !== 'get_rules_index' || !values['session-id']?.trim())) {
     throw new SetupError('input', '--known-rules needs a compact rules call and --session-id.');
   }
-  // Resolve the opt-in from this binding on every invocation. Explicit
-  // flags left behind by an old skill cannot activate another project.
-  const preview = experimentalSearch(binding);
   let args;
   if (operation === 'call') {
     if (!values.name) throw new SetupError('input', 'Provide --name TOOL.');
     args = await toolInput(values.json);
-    if (values.name === 'explore_docs' && args?.experimental === true && !preview)
-      throw new SetupError('input', 'Experimental search is disabled in this project.');
     if (values.name === 'submit_feedback') {
       if (args?.enable_feedback === false) throw new SetupError('input', 'Feedback submission requires enable_feedback=true.');
       if (!feedbackEnabled(binding)) throw new SetupError('input', 'Feedback is disabled in this project. Enable it with foundocs feedback on --root.');
@@ -212,7 +210,6 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     let fallback;
     if (operation === 'context') {
       if (values.standard) fallback = '--standard';
-      else if (!preview) fallback = 'experimental disabled';
       else if (Array.from(positionals[0]).length > 512) fallback = 'question >512 chars';
     }
     const [{ tools }, renderer] = await Promise.all([
@@ -228,14 +225,10 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
       if (!fallback && !(typeof explorer === 'string' && explorer.includes('evidence --ranked'))) {
         fallback = 'server lacks evidence --ranked';
       }
-      const ranked = !fallback;
-      // Only the experimental brief renderer negotiates new wire formats.
-      // The JSON API and --standard retain their existing request shapes.
-      const focused = ranked && !!renderer && explorer.includes('evidence --ranked --focus');
-      const expand = focused && explorer.includes('evidence --ranked --focus --expand');
-      if (values.focused && !focused) throw new SetupError('input', 'Focused search requires server support.');
+      const profile = fallback ? undefined : searchProfile(binding, explorer, !!renderer);
+      if (values.focused && !profile?.focused) throw new SetupError('input', 'Focused search requires server support.');
       if (values.batch) {
-        if (!ranked) throw new SetupError('input', 'Batch context requires ranked evidence support.');
+        if (!profile) throw new SetupError('input', 'Batch context requires ranked evidence support.');
         const decode = result => {
           if (result.isError || result.structuredContent?.ok === false)
             throw new SetupError('input','Search failed. Retry the batch or use --standard for one question.');
@@ -244,17 +237,17 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
         // Only the long-lived, explicitly focused companion has a receipt store.
         const book = values.focused && receipts?.bind(binding.workspace_id, binding.project_id);
         const results = await contextBatch(positionals,
-          q => context(client, tools, binding.project_id, q, { ranked, brief: true, decode, focused, expand, receipts: book }));
+          q => context(client, tools, binding.project_id, q, { profile, brief: true, decode, receipts: book }));
         const update = await updateNotice(client, tools, binding.project_id, values['session-id']);
         if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
         return { rendered: renderer.renderBatch(results) };
       }
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0], { ranked, brief: values.brief && renderBrief, focused, expand, fallback }),
+        context(client, tools, binding.project_id, positionals[0], { profile, brief: values.brief && renderBrief, fallback }),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;
-      if (ranked && renderer) return { rendered: renderer.briefContext(answer) };
+      if (profile && renderer) return { rendered: renderer.briefContext(answer) };
       return answer;
     }
     if (!values.name) return tools.map(tool => tool.name);
@@ -267,7 +260,7 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     ]);
     if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
     const body = resultBody(result);
-    if (!preview || !values.compact) return body;
+    if (!values.compact) return body;
     if (tool.name === 'get_rules_index' && !result.isError) {
       return ruleView(body, args, {session:values['session-id'], known:values['known-rules'],
         root, workspace:binding.workspace_id, client:values.client ?? 'gemini', storage:values.storage ?? defaultStorage});

@@ -54,7 +54,7 @@ async function lookup(t, { experimental, semanticHit = true, ranked = true, expa
       const expanded = params.arguments.command?.startsWith('evidence --ranked --focus --expand ');
       const data = params.name === 'semantic_search_docs'
         ? { status: 'ready', items: semanticHit ? [{ path, version: 2, excerpt }] : [] }
-        : experimental ? {
+        : params.arguments.command?.startsWith('evidence --ranked ') ? {
           output: 'Evidence: ranked matched\n' + JSON.stringify({ path, line: 3, score: 1, text: excerpt, ...(expanded && { expanded: true, startLine: 3, endLine: 3 }) }),
           complete: true, confidence: 'strong', sources: [{ path: '/' + path, scopedPath: path, version: 2, versionToken: '"guide:2"' }],
         } : { output: excerpt };
@@ -74,9 +74,9 @@ async function lookup(t, { experimental, semanticHit = true, ranked = true, expa
 }
 
 test('a direct question uses only semantic evidence when ready', async t => {
-  const { answer, calls } = await lookup(t);
+  const { answer, calls } = await lookup(t, { ranked: false });
   assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs']);
-  assert.equal(answer.search, 'standard semantic_search_docs (experimental disabled)');
+  assert.equal(answer.search, 'standard semantic_search_docs (server lacks evidence --ranked)');
   assert.equal(calls[0].arguments.query, question);
   assert.equal(answer.result.data.items[0].excerpt, excerpt);
 });
@@ -89,9 +89,9 @@ test('strong focused evidence answers a direct question in one read', async t =>
 });
 
 test('an empty semantic result falls back once under the same task with a new read ID', async t => {
-  const { answer, calls } = await lookup(t, { semanticHit: false });
+  const { answer, calls } = await lookup(t, { semanticHit: false, ranked: false });
   assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs', 'explore_docs']);
-  assert.equal(answer.search, 'standard explore_docs evidence (experimental disabled, semantic empty)');
+  assert.equal(answer.search, 'standard explore_docs evidence (server lacks evidence --ranked, semantic empty)');
   const [first, second] = calls.map(c => c.arguments);
   assert.equal(second.command, 'evidence ' + JSON.stringify(question) + ' /docs');
   assert.equal(second.taskId, first.taskId);
@@ -172,22 +172,25 @@ test('signed explorer continuation delegates logical read tracking to the server
 });
 
 for (const experimental of [undefined, false, 'true', 1, { experimental: true }]) {
-  test('a capable server stays standard when experimental is ' + JSON.stringify(experimental), async t => {
+  test('ranked briefs are available when experimental is ' + JSON.stringify(experimental), async t => {
     const { answer, calls } = await lookup(t, { experimental, expand: true, flags: ['--compact', '--brief'] });
-    assert.equal(answer.search, 'standard semantic_search_docs (experimental disabled)');
-    assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs']);
-    assert.equal(calls[0].arguments.experimental, undefined);
+    assert.deepEqual(calls.map(c => c.name), ['explore_docs']);
+    assert.equal(calls[0]._meta['io.foundocs/search'], 'ranked-v1');
+    assert.equal(calls[0].arguments.experimental, true);
+    assert.match(calls[0].arguments.command, /^evidence --ranked --focus --expand /);
+    assert.ok(answer.rendered.includes(excerpt));
   });
 }
 
 test('standard bypasses expanded brief even with the opt-in and server support', async t => {
   const { answer, calls } = await lookup(t, { experimental: true, expand: true, flags: ['--standard', '--compact', '--brief'] });
   assert.equal(answer.search, 'standard semantic_search_docs (--standard)');
+  assert.equal(calls[0]._meta['io.foundocs/search'], 'standard-v1');
   assert.deepEqual(calls.map(c => c.name), ['semantic_search_docs']);
 });
 
 test('a JSON lookup retains the focused wire format when expansion is available', async t => {
-  const { answer, calls } = await lookup(t, { experimental: true, expand: true, flags: [] });
+  const { answer, calls } = await lookup(t, { expand: true, flags: [] });
   assert.equal(calls[0].arguments.command, 'evidence --ranked --focus ' + JSON.stringify(question) + ' /docs');
   assert.equal(answer.search, 'ranked focus');
   assert.equal(answer.result.data.expanded, undefined);
@@ -196,7 +199,7 @@ test('a JSON lookup retains the focused wire format when expansion is available'
 for (const flags of [['--brief'], ['--compact','--brief'], ['--brief','--batch'], ['--brief','--batch','--compact'], ['--brief','--batch','--focused']]) {
   test('negotiate expanded evidence for ' + flags.join(' '), async t => {
     const questions = flags.includes('--batch') ? [question, question] : [question];
-    const { answer, calls } = await lookup(t, { experimental: true, expand: true, flags, query: questions });
+    const { answer, calls } = await lookup(t, { expand: true, flags, query: questions });
     assert.equal(calls.length, questions.length);
     assert.equal(new Set(calls.map(c => c.arguments.taskId)).size, questions.length);
     assert.equal(new Set(calls.map(c => c.arguments.readId)).size, questions.length);

@@ -35,7 +35,7 @@ test('installed skills name context --batch and document get_doc continuation ru
     const base = clientSkillRoots[client] + '/skills/foundocs/';
     const experimental = new Map(skillAssets(client, true).map(({ name, content }) => [name, content]));
     const entry = experimental.get(base + 'SKILL.md');
-    assert.match(entry, /For 2–10 use context --batch -- "Q1" "Q2"/);
+    assert.match(entry, /For 2–10 use context --brief --batch -- "Q1" "Q2"/);
     assert.doesNotMatch(entry, /For 2–10 use --batch/);
     for (const preview of [false, true]) {
       const assets = new Map(skillAssets(client, preview).map(({ name, content }) => [name, content]));

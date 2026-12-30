@@ -72,9 +72,8 @@ test('only the exact top-level boolean activates experiments', () => {
     const stable = skillAssets(client);
     assert.ok(!stable.some(asset => asset.name.endsWith('/references/global.md')));
     const entry = stable.find(asset => asset.name.endsWith('/foundocs/SKILL.md')).content;
-    assert.match(entry, /context --root ROOT --client HOST -- "QUESTION"/);
-    assert.doesNotMatch(entry.replace(/top-level experimental=true\? Prefer CLI `context --compact --brief`/, ''),
-      /--compact|--brief|--known-rules/);
+    assert.match(entry, /context --root ROOT --client HOST --compact --brief -- "QUESTION"/);
+    assert.doesNotMatch(entry, /top-level experimental=true/);
     assert.match(entry, /get_project_context/);
     assert.doesNotMatch(entry, /\$HOME|\$\{FOUNDOCS_SETUP_HOME/);
     assert.match(entry, /cliPath/);
@@ -192,7 +191,7 @@ test('the managed prompt gates all Foundocs work before loading policy details',
       assert.match(entry, /Omit --session-id for lookups/);
       assert.match(entry, /Before changes or review.*FOUNDOCS\.md.*get_rules_index/);
       const command = entry.split('\n').find(line => line.includes(' context --root'));
-      assert.match(command, preview ? /--brief -- "QUESTION"/ : /--client HOST -- "QUESTION"/);
+      assert.match(command, /--client HOST --compact --brief -- "QUESTION"/);
       assert.doesNotMatch(command, /--session-id|--rules/);
       assert.match(assets.get(base + 'references/updates.md'), /information-only lookups omit/);
       assert.match(assets.get(base + 'references/project-work.md'), /targeted document question alone needs no index/);
@@ -214,7 +213,7 @@ for (const preview of [false, true]) test(`direct MCP lookup guidance ships for 
     const base = prefix + '/skills/foundocs/';
     const entry = assets.get(base + 'SKILL.md');
     const lookup = assets.get(base + 'references/lookup.md');
-    assert.match(entry, /[Uu]nclear source.*foundocs\.json top-level experimental=true.*Prefer .*context --compact --brief.*over search_docs\/search_episodes/);
+    assert.match(entry, /[Uu]nclear source.*Prefer .*context --compact --brief.*over search_docs\/search_episodes/);
     for (const text of [entry, lookup]) assert.match(text, /One original: get_doc\. Several confirmed: prefer get_docs\./);
     assert.match(lookup, /view: "preview".*\nOne original:.*\(document-operations.md\)/);
     assert.match(lookup, /Reuse .*\(mcp-examples.md\).*unfamiliar options.*version changes.*only inputSchema/);

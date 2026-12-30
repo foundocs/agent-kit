@@ -542,7 +542,7 @@ test('project updates preserve configuration, select skills locally and revert c
   for (const value of [false, 'true', true, undefined]) {
     await writeFile(file, config(value));
     await updateSkills(f.root, offlineOptions(f));
-    assert.equal((await readFile(skill, 'utf8')).includes('--client HOST --compact --brief'), value === true);
+    assert.match(await readFile(skill, 'utf8'), /--client HOST --compact --brief/);
     assert.equal(await readFile(file, 'utf8'), config(value));
     if (value !== true) await assert.rejects(readFile(guide), { code: 'ENOENT' });
   }
