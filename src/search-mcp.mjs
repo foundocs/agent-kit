@@ -33,7 +33,7 @@ export function createSearchServer(lookup, { focused = false } = {}) {
       const rendered = await lookup(qs);
       return {content:[{type:'text',text:rendered}]};
     } catch {
-      return {isError:true,content:[{type:'text',text:'Search unavailable. Check the project binding, experimental mode and server support.'}]};
+      return {isError:true,content:[{type:'text',text:'Search unavailable. Check the project binding and server support.'}]};
     }
   });
   return server;
@@ -43,7 +43,7 @@ export async function runSearchServer(args) {
   const text = {type:'string'};
   const {values} = parseArgs({args,options:{root:text,client:text,storage:text,focused:{type:'boolean'}}});
   if (!values.root) throw new Error('Specify a project root.');
-  // Recheck binding, opt-in and capabilities for every batch.
+  // Recheck binding and capabilities for every batch.
   const receipts = values.focused ? new (await import('./focused-read.mjs')).SourceVersions() : undefined;
   let tail = Promise.resolve();
   const server = createSearchServer(qs => {

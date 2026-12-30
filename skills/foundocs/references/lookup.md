@@ -1,6 +1,6 @@
 ## Answer project questions from documents
 
-For a meaning-based question, use `semantic_search_docs` when the server advertises it and the workspace enables vector search. Cite sufficient returned passages with their paths and versions. Read a bounded range with `explore_docs` only when more context is needed. For a known path or exact symbol, go directly to `explore_docs`. If semantic search is disabled, unavailable, or inconclusive, use the evidence workflow below.
+For 2–10 questions use `context --brief --batch -- "Q1" "Q2"`. Weak keyword match? Retry once with `--standard`. For meaning-based questions use `semantic_search_docs` if enabled and advertised. Cite sufficient returned passages with their paths and versions. Read a bounded range with `explore_docs` only when more context is needed. For a known path or exact symbol, go directly to `explore_docs`. If semantic search is disabled, unavailable, or inconclusive, use the evidence workflow below.
 
 For keyword evidence use `explore_docs` with `evidence "QUESTION" /docs`. The server selects up to three non-overlapping passages and returns their paths and line ranges. Use a relevant folder when known. Answer when supported.
 

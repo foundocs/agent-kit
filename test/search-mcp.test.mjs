@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {Client} from '@modelcontextprotocol/client';
 import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
 
-test('experimental companion is search-only and honors the fixed project binding',async t=>{
+test('companion is search-only and honors the fixed project binding',async t=>{
   const root=await mkdtemp(join(tmpdir(),'foundocs companion '));
   t.after(()=>rm(root,{recursive:true,force:true}));
   await writeFile(join(root,'foundocs.json'),JSON.stringify({project_id:'a121a121-4b92-45ca-9d85-b71875effbd2',experimental:false}));

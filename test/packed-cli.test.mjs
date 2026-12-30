@@ -229,7 +229,7 @@ globalThis.fetch = async (url, options) => {
         const project = await openProject(process.cwd(), { client: ${JSON.stringify(client)} });
         try {
           assert.ok((await project.listTools()).tools.some(t => t.name === 'get_project_context'));
-          await assert.rejects(project.callTool('explore_docs', { experimental: true }), /disabled/);
+          assert.equal((await project.callTool('explore_docs', { command: 'help', experimental: true })).structuredContent.data.output, 'help');
           assert.throws(() => project.callTool('get_project_context', { project_id: 'other' }));
           const response = await project.callTool('get_project_context', { view: 'index' });
           assert.equal(response.structuredContent.data.project.id, ${JSON.stringify(projectId)});
@@ -284,8 +284,7 @@ globalThis.fetch = async (url, options) => {
         const fallback = await exec(launcher, [packageVersion, 'context', '--root', root, '--client', client,
           '--compact', '--brief', '--', question], { env: launchEnv });
         assert.deepEqual(JSON.parse(fallback.stdout).result, JSON.parse(answer.stdout).result);
-        // Same installation and same server. Only the exact local flag may
-        // change the response, and --standard must not edit the binding.
+        // The toggle reserves future experiments. --standard still bypasses ranking.
         advertiseRanking = true;
         const ask = async (...flags) => (await exec(launcher, [packageVersion, 'context', '--root', root,
           '--client', client, ...flags, '--', question], { env: launchEnv })).stdout;
@@ -301,10 +300,10 @@ globalThis.fetch = async (url, options) => {
         const { skills: restored, ...disabled } = await mode('off');
         assert.equal(restored.status, 'synced');
         assert.deepEqual(disabled, { ok: true, experimental: false, changed: true });
-        assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
+        assert.match(await ask('--compact', '--brief'), /keyword strong \[ranked focus\]/);
         for (const experimental of [false, 'true', 1, undefined]) {
           await writeFile(bindingPath, JSON.stringify({ ...JSON.parse(bindingText), experimental }));
-          assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
+          assert.match(await ask('--compact', '--brief'), /keyword strong \[ranked focus\]/);
         }
       } finally {
         advertiseFocus = false;

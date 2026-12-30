@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.35",
+  "version": "0.7.36",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Organize the connected project’s graph with a short request and reuse recent unchanged maps."
+    "summary": "Get ranked, cited search results by default, including expanded evidence and batch questions on supported servers."
   },
   "type": "module",
   "bin": {
