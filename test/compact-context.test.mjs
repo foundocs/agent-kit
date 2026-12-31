@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { encode } from 'gpt-tokenizer/encoding/o200k_base';
 import { compactContext, compactRead } from '../src/compact-context.mjs';
 
 const path = '/docs/guide.md';
@@ -117,4 +118,54 @@ test('compact document reads preserve content, version locks, errors and linked 
   assert.equal(result.data.items[2].data,linked);
   assert.equal(compactRead('get_doc',{},error),error);
   assert.equal(compactRead('update_doc',{},data),data);
+});
+
+const projectId = '17a1dc20-8f27-4474-9142-3478b878610f';
+const id = '51437daf-a0b2-48b7-88a9-8f87fdd28dbd';
+const scopedPath = 'docs/knowledge/rules/example.md';
+const args = { project_id: projectId, command: 'sed -n 12,18p "' + scopedPath + '"' };
+const local = { id, scope: 'project', projectId, path: '/' + scopedPath, scopedPath,
+  logicalPath: scopedPath, title: 'Example', versionToken: '"' + id + ':7"', extra: 'keep' };
+const page = { projectId, readId: 'read', complete: true, exitCode: 0, nextCursor: null, stopReason: null,
+  output: '  조건\r\n  Only if "active". 🔎\n', sources: [local], retrievalWarnings: ['keep'],
+  retrievals: [{ contentId: id, projectId, version: 7, retrievalId: 'receipt' }] };
+
+test('compact explorer removes only redundant local fields and preserves exact evidence and tracking', () => {
+  const full = { ok: true, data: page, extra: 'keep' };
+  const original = structuredClone(full);
+  const compact = compactRead('explore_docs', args, full);
+  assert.deepEqual(full, original);
+  const tokens = value => encode(JSON.stringify(value)).length;
+  assert.ok(tokens(compact) < tokens(full) * 0.8);
+  const { data } = compact;
+  assert.equal(data.sources[0].path, '/' + scopedPath);
+  const restored = { ...compact, data: { ...data,
+    sources: data.sources.map(s => ({ ...s, projectId: data.projectId,
+      scopedPath: s.path.slice(1), logicalPath: s.path.slice(1) })),
+    retrievals: data.retrievals.map(r => ({ ...r, projectId: data.projectId })),
+  } };
+  assert.deepEqual(restored, original);
+  const { retrievals, ...untracked } = page;
+  const result = compactRead('explore_docs', args, { ok: true, data: untracked });
+  assert.equal(Object.hasOwn(result.data, 'retrievals'), false);
+  assert.equal(result.data.output, untracked.output);
+});
+
+test('compact explorer leaves continuations, errors, mixed scopes and ambiguous aliases untouched', () => {
+  const full = { ok: true, data: page };
+  for (const input of [{ ...args, cursor: 'opaque' }, { ...args, project_id: 'other' }])
+    assert.equal(compactRead('explore_docs', input, full), full);
+  const failed = { ok: false, error: { code: 'STALE_CURSOR' } };
+  assert.equal(compactRead('explore_docs', args, failed), failed);
+  for (const change of [
+    { complete: false }, { nextCursor: 'opaque' }, { stopReason: 'scan_limit' }, { exitCode: 1 },
+    { retrievals: [{ ...page.retrievals[0], projectId: 'other' }] },
+    { sources: [] }, { sources: [null] },
+    ...[{ scope: 'shared' }, { projectId: 'other' }, { sharedLink: {} }, { previousShared: {} },
+      { scopedPath: 'projects/ref/docs/example.md' }, { logicalPath: 'docs/other.md' },
+      { versionToken: undefined }].map(patch => ({ sources: [local, { ...local, ...patch }] })),
+  ]) {
+    const result = { ok: true, data: { ...page, ...change } };
+    assert.equal(compactRead('explore_docs', args, result), result);
+  }
 });

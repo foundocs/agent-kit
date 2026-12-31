@@ -110,11 +110,36 @@ export async function compactContext({ taskId, question, available, read, result
   return fallback ? project(taskId, lexical, 'keyword', weak) : null;
 }
 
+// A complete explorer page can repeat the same project UUID on every source
+// and receipt, and the same path three times. Keep the exact virtual path,
+// version lock and tracking IDs. Never infer an identity from a filename.
+function compactExplorer(args, result) {
+  const { data } = result;
+  const { projectId, sources, retrievals } = data;
+  if (!projectId || projectId !== args.project_id || args.cursor != null ||
+      data.complete !== true || data.exitCode !== 0 || data.nextCursor !== null ||
+      data.stopReason !== null || typeof data.output !== 'string' ||
+      !Array.isArray(sources) || !sources.length ||
+      (retrievals !== undefined && (!Array.isArray(retrievals) ||
+        !retrievals.every(row => row?.projectId === projectId)))) return result;
+  if (!sources.every(source => source?.scope === 'project' && source.projectId === projectId &&
+      !source.sharedLink && !source.previousShared && source.id && source.versionToken &&
+      typeof source.scopedPath === 'string' && source.scopedPath.startsWith('docs/') &&
+      source.path === '/' + source.scopedPath && source.logicalPath === source.scopedPath)) return result;
+
+  return { ...result, data: {
+    ...data,
+    sources: sources.map(({ projectId, scopedPath, logicalPath, ...source }) => source),
+    ...(retrievals && { retrievals: retrievals.map(({ projectId, ...receipt }) => receipt) }),
+  } };
+}
+
 // Preserve metadata needed for edits and paging on ordinary reads. Only the
 // explicitly supported discovery views can omit edit data. Never filter writes.
 export function compactRead(name, args, result) {
   if (result?.ok !== true || !result.data) return result;
   const data = result.data;
+  if (name === 'explore_docs') return compactExplorer(args, result);
   const preview = ({ scopedPath, path, title, tldr, tldrTruncated, version, retrievalContext }) =>
     ({ path: scopedPath ?? path, title, tldr, tldrTruncated, version, retrievalContext });
   if (name === 'search_docs' && args.view === 'preview' && data.view === 'preview' && Array.isArray(data.items)) {

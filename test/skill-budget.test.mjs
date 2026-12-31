@@ -122,7 +122,7 @@ for (const preview of [false, true]) {
     assert.ok(example, 'expected search, substitution instructions and follow-up call');
     const [, cli, instructions, call] = example;
     assert.match(instructions, /Adjust lines.*context taskId and PATH.*foundocs\.json project_id/);
-    const prefix = cli + " call --root ROOT --client HOST --name explore_docs --json '";
+    const prefix = cli + " call --root ROOT --client HOST --compact --name explore_docs --json '";
     assert.ok(call.startsWith(prefix) && call.endsWith("'"));
     const args = JSON.parse(call.slice(prefix.length, -1));
     assert.equal(args.project_id, 'PROJECT');
@@ -139,7 +139,8 @@ for (const preview of [false, true]) {
     const entry = assets.get(base + 'SKILL.md');
     const lookup = assets.get(base + 'references/lookup.md');
     assert.ok(encode(entry).length <= (preview ? 520 : 580), 'entry token budget');
-    assert.ok(encode(lookup).length <= (preview ? 650 : 1150), 'lookup token budget');
+    assert.ok(encode(lookup).length <= (preview ? 650 : 800), 'lookup token budget');
+    assert.ok(encode(assets.get(base + 'references/project-work.md')).length <= (preview ? 600 : 700), 'project work token budget');
     checkReadPolicy(entry, layout);
     checkReadPolicy(lookup, layout);
     for (const text of [entry, lookup]) {
@@ -218,6 +219,8 @@ for (const preview of [false, true]) test(`direct MCP lookup guidance ships for 
     assert.match(lookup, /view: "preview".*\nOne original:.*\(document-operations.md\)/);
     assert.match(lookup, /Reuse .*\(mcp-examples.md\).*unfamiliar options.*version changes.*only inputSchema/);
     const examples = assets.get(base + 'references/mcp-examples.md');
+    assert.match(examples, /tools --root ROOT --client HOST --name TOOL --compact/);
+    assert.match(assets.get(base + 'references/project-work.md'), /tools --root ROOT --client HOST --name TOOL --compact/);
     for (const [, relative] of examples.matchAll(/\]\(([^)#]+)/g)) assert.ok(assets.has(base + 'references/' + relative));
     const calls = Object.fromEntries([...examples.matchAll(/^## (\w+)\n[^#]*?```json\n(.*?)\n```/gm)]
       .map(([, tool, json]) => [tool, JSON.parse(json)]));

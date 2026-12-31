@@ -80,7 +80,10 @@ async function bridge(t, options = {}) {
   async function connect() {
     await client?.close();
     client = new Client({ name: 'bridge-error-test', version: '1' });
-    const transport = new StdioClientTransport({ command: process.execPath, args, cwd: root, env: { ...process.env, FOUNDOCS_SETUP_HOME: storageDir, NODE_OPTIONS: `--import=${registry}` }, stderr: 'pipe' });
+    // These fixtures assert exact MCP requests without a live agent session.
+    const env = { ...process.env, FOUNDOCS_SETUP_HOME: storageDir, NODE_OPTIONS: `--import=${registry}` };
+    for (const id of ['CODEX_THREAD_ID', 'CLAUDE_CODE_SESSION_ID', 'GROK_SESSION_ID']) delete env[id];
+    const transport = new StdioClientTransport({ command: process.execPath, args, cwd: root, env, stderr: 'pipe' });
     transport.stderr?.on('data', chunk => { stderr += chunk; });
     await client.connect(transport);
     if (!options.skipDiscovery) await client.listTools();
