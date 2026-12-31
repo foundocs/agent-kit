@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.36",
+  "version": "0.7.37",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Get ranked, cited search results by default, including expanded evidence and batch questions on supported servers."
+    "summary": "Reduce tokens for tool schema checks and follow-up reads while preserving ranked search results and citations."
   },
   "type": "module",
   "bin": {
