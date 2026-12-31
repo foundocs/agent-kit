@@ -160,7 +160,7 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     options: {
       root: text, name: text, storage: text, client: text, 'session-id': text,
       ...(operation === 'context' && { brief: flag, standard: flag, batch: flag, focused: flag }),
-      ...(operation !== 'tools' && { compact: flag }),
+      compact: flag,
       ...(operation === 'call' && { json: text, rules: flag, 'known-rules': text }),
     },
   });
@@ -253,7 +253,10 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     if (!values.name) return tools.map(tool => tool.name);
     const tool = tools.find(tool => tool.name === values.name);
     if (!tool) throw new SetupError('input', 'Tool unavailable in this project.');
-    if (operation === 'tools') return tool;
+    if (operation === 'tools') {
+      // Project only the CLI output. Discovery and response validation need the full schema.
+      return values.compact ? { name: tool.name, inputSchema: tool.inputSchema } : tool;
+    }
     const [result, update] = await Promise.all([
       client.callTool({ name: tool.name, arguments: args }),
       tool.name !== 'check_session_update' && updateNotice(client, tools, binding.project_id, values['session-id']),

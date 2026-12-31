@@ -151,7 +151,14 @@ globalThis.fetch = async (url, options) => {
         const structuredContent = { ok: true, data: { items: [], nextCursor: null } };
         result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
       }
-      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({ name, ...(advertiseRanking && name === 'explore_docs' && { description: advertiseFocus ? 'evidence --ranked --focus' : 'evidence --ranked' }), inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } })) };
+      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({
+        name,
+        ...(advertiseRanking && name === 'explore_docs' && {
+          description: advertiseFocus ? 'evidence --ranked --focus' : 'evidence --ranked',
+          outputSchema: { type: 'object', properties: { ok: { type: 'boolean' } } },
+        }),
+        inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] },
+      })) };
       else if (data.method === 'tools/call') {
         assert.equal(data.params.arguments.project_id, projectId);
         assert.ok(['get_project_context', 'explore_docs'].includes(data.params.name));
@@ -286,6 +293,13 @@ globalThis.fetch = async (url, options) => {
         assert.deepEqual(JSON.parse(fallback.stdout).result, JSON.parse(answer.stdout).result);
         // The toggle reserves future experiments. --standard still bypasses ranking.
         advertiseRanking = true;
+        const describe = async (...flags) => JSON.parse((await exec(launcher,
+          [packageVersion, 'tools', '--root', root, '--client', client, '--name', 'explore_docs', ...flags],
+          { env: launchEnv })).stdout);
+        const definition = await describe();
+        assert.equal(definition.description, 'evidence --ranked');
+        assert.equal(definition.outputSchema.properties.ok.type, 'boolean');
+        assert.deepEqual(await describe('--compact'), { name: definition.name, inputSchema: definition.inputSchema });
         const ask = async (...flags) => (await exec(launcher, [packageVersion, 'context', '--root', root,
           '--client', client, ...flags, '--', question], { env: launchEnv })).stdout;
         const standard = JSON.parse(answer.stdout).result;
