@@ -22,7 +22,7 @@ Unclear source? Prefer CLI `context --compact --brief` over search_docs/search_e
 
 Stop on missing/invalid project_id. Secrets via stdin. Omit --session-id for lookups. Else once for [updates](references/updates.md) (check_session_update).
 
-Before changes or review check ROOT/FOUNDOCS.md. Reuse folders/rootRules or call get_rules_index. Read matches via get_docs in docs/knowledge/rules/. [Exceptions](references/project-work.md) (get_project_context index-v2).
+Before changes or review read ROOT/FOUNDOCS.md and check get_rules_index folders/rootRules. get_docs via scopedPath or docs/knowledge/rules/. [Broader context](references/project-work.md)? `call --overview`.
 
 Batch with context --brief --batch. Cite path@version:line. :summary=metadata. [lookup](references/lookup.md) for gaps or ratings. Never evaluate per read during exploration. If due report_retrieval_evaluations once at task end.
 

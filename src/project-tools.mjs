@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import metadata from '../package.json' with { type: 'json' };
 import { authorGuidance, canonicalRoot, doctor, experimentalMode, feedbackMode, loadInstallation, SetupError, textFile, parseJson, UUID } from './setup.mjs';
 import { resolveRuntime } from './runtime.mjs';
-import { openToolSession } from './bridge.mjs';
+import { openToolSession, overviewView } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
 
 export async function connectProjectClient(root, binding, clientName, storage) {
@@ -161,7 +161,7 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
       root: text, name: text, storage: text, client: text, 'session-id': text,
       ...(operation === 'context' && { brief: flag, standard: flag, batch: flag, focused: flag }),
       compact: flag,
-      ...(operation === 'call' && { json: text, rules: flag, 'known-rules': text }),
+      ...(operation === 'call' && { json: text, rules: flag, 'known-rules': text, overview: flag }),
     },
   });
   const { root, binding } = await projectBinding(values.root ?? '');
@@ -173,9 +173,11 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   } else if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
   }
-  if (values.rules) {
-    if (values.name !== undefined || values.json !== undefined) throw new SetupError('input', 'Use --rules without --name or --json.');
-    values.name = 'get_rules_index';
+  if (values.overview && values.rules) throw new SetupError('input', 'Use --overview and --rules separately.');
+  if (values.rules || values.overview) {
+    if (values.name !== undefined || values.json !== undefined)
+      throw new SetupError('input', `Use ${values.rules ? '--rules' : '--overview'} without --name or --json.`);
+    values.name = values.rules ? 'get_rules_index' : 'get_project_context';
     values.compact = true;
     values.json = JSON.stringify({ project_id: binding.project_id });
   }
@@ -256,6 +258,10 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     if (operation === 'tools') {
       // Project only the CLI output. Discovery and response validation need the full schema.
       return values.compact ? { name: tool.name, inputSchema: tool.inputSchema } : tool;
+    }
+    if (values.overview) {
+      const view = overviewView(tool.inputSchema);
+      if (view) args.view = view;
     }
     const [result, update] = await Promise.all([
       client.callTool({ name: tool.name, arguments: args }),

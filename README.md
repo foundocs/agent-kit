@@ -136,16 +136,39 @@ When supported by the server, `context` returns short cited JSON. Add `--brief` 
 
 To check arguments for an unfamiliar tool, run `foundocs tools --root "$PWD" --client codex --name get_doc --compact`. This returns the tool name and its complete input schema. Omit `--compact` for the full definition, including its description and output schema.
 
-`call --compact` trims preview and index-v2 metadata and removes redundant project fields on document reads. On complete `explore_docs` reads, local sources keep their exact `path` (including the leading slash) and `versionToken`. Identical path aliases and copies of `data.projectId` can be omitted. The output text, retrieval IDs, warnings and continuation pages remain intact. Use the default JSON for full records and scripts. Writes and the JavaScript API keep their contracts.
+`call --compact` trims metadata in search previews and the index-v2 and index-v3 views and removes redundant project fields on document reads. On complete `explore_docs` reads, local sources keep their exact `path` (including the leading slash) and `versionToken`. Identical path aliases and copies of `data.projectId` can be omitted. The output text, retrieval IDs, warnings and continuation pages remain intact. Use the default JSON for full records and scripts. Writes and the JavaScript API keep their contracts.
 
-When rules are needed in an opted-in project, `call --rules` reads the root rules index independently of `context`. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
+### Project overview and direct references
+
+For broader context, ask for the bound project’s overview. Run this separately from search and rule discovery.
+
+```sh
+npx foundocs call --root "$PWD" --client codex --overview
+```
+
+The CLI supplies the bound `project_id` and applies compact output. It selects the first advertised `get_project_context` view in this order — `index-v3`, `index-v2`, `index`. If none is advertised, it omits `view` to request the legacy summary. With direct MCP or JavaScript calls, choose the view explicitly. Omitting it still requests a summary.
+
+In `index-v3`, the main `data.documents` and counts keep their v2 scope. By default and with `scope: "all"`, the `data.references` section provides two lists.
+
+- `projects` lists directly referenced projects with their IDs, names and slugs. Check `totalProjects` and `projectsTruncated`. Use `list_project_references` for the complete list if truncated.
+- `documents` samples **up to five records in total** across all direct references. This sample has its own totals and truncation flags. A project can be listed without any sample documents. Search active content if the sample doesn’t answer your question.
+
+Explicit `scope: "project"` or `scope: "shared"` returns an empty references section. Read rules separately with `call --rules`. For a reference document, keep the bound `project_id` and pass `scope: "references"` with its full `scopedPath` to `get_doc` or `get_docs`. Compact output puts the scoped path in `path`, for example `projects/style/docs/guide.md`, and retains the source `projectId` and ranking `signals`.
+
+### Applicable rules
+
+When rules are needed, `call --rules` reads the root rules index independently of `context`. On servers advertising `scope: "references"` for `get_rules_index`, the CLI, MCP bridge and JavaScript API request the current project and its direct references by default. To request only local rules on these servers, pass `scope: "project"` to `get_rules_index`. Older servers keep their existing behavior.
+
+Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
 
 ```sh
 npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID"
 npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID" --known-rules "$STAMP"
 ```
 
-Only send the stamp while the previous rows and server policies are available. `data.unchanged` means both match. A policy change returns the new view with its policies intact. It says nothing about rule bodies. If context was lost, omit the stamp to recover the rows. Each directory is a pair of name and description. Each rule lists file, title, summary and optionally tags. For a folder, use `call --compact --name get_rules_index` with its usual JSON and a separate stamp. Pagination, missing descriptions, legacy responses, errors and unknown fields retain their original shape. No rule data is cached on disk by this command.
+Only send the stamp while the previous rows and server policies are available. `data.unchanged` means both match, including the displayed sources. It says nothing about rule bodies. If context was lost, omit the stamp to recover the rows. Pagination, missing descriptions, legacy responses, errors and unknown fields retain their original shape. No rule data is cached on disk by this command.
+
+Compact local directories are pairs of name and description. Local rules list file, title, summary and optionally tags. Reference rows remain objects with `projectSlug`. For a folder, use `call --compact --name get_rules_index` with the same relative directory across projects and a separate stamp. Keep the bound `project_id` and pass each referenced rule’s exact `scopedPath` to `get_docs` with `scope: "references"`, even if a local rule has the same filename. For example, `projects/style/docs/knowledge/rules/review.md` identifies the rule in the referenced project. Only fill missing descriptions for local folders.
 
 Use `--client gemini` for Gemini CLI and Antigravity. The installed skill includes the pinned launcher command for `context`, `tools`, `call`, `experimental`, `doctor`, `initial-import` and `episode record`. Use the installed `foundocs-initial-import` skill to review an import. On Windows, invoke the returned `foundocs.ps1` with PowerShell’s call operator. The launcher uses the Node executable selected at install time. If that Node is removed, run the pinned package’s `update --root` using an installed Node (for a global install, run `workspace update` with its original client and storage). Short, non-sensitive tool inputs can use `--json`; use stdin for large or sensitive JSON. `call --session-id UUID` checks for an update on first use, with any notice on stderr. Run `npx foundocs --help` for all commands.
 
@@ -186,7 +209,13 @@ const root = process.cwd();
 const status = await doctor(root);
 const project = await openProject(root, { client: 'codex' });
 try {
-  const result = await project.callTool('get_project_context', { view: 'index' });
+  const { tools } = await project.listTools();
+  const schema = tools.find(tool => tool.name === 'get_project_context')?.inputSchema;
+  const views = schema?.properties?.view;
+  const view = ['index-v3', 'index-v2', 'index'].find(name =>
+    views?.const === name || views?.enum?.includes(name)
+  );
+  const result = await project.callTool('get_project_context', view ? { view } : {});
   console.log(result.structuredContent);
 } finally {
   await project.close();

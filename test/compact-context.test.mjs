@@ -120,6 +120,21 @@ test('compact document reads preserve content, version locks, errors and linked 
   assert.equal(compactRead('update_doc',{},data),data);
 });
 
+test('compact get_doc and get_docs preserve the source of referenced rules with the same relative path', () => {
+  const query = { project_id: 'current', scope: 'references' };
+  const path = 'docs/knowledge/rules/review.md';
+  const local = { scope: 'project', projectId: 'current', path, bodyMarkdown: 'Local review' };
+  const reference = { scope: 'project', projectId: 'other', projectSlug: 'style', path,
+    scopedPath: 'projects/style/docs/knowledge/rules/review.md', bodyMarkdown: 'Style review' };
+  assert.deepEqual(compactRead('get_doc', query, { ok: true, data: reference }).data, reference);
+  const result = compactRead('get_docs', query, { ok: true, data: {
+    items: [{ ok: true, data: local }, { ok: true, data: reference }],
+  } });
+  assert.deepEqual(result.data.items.map(item => item.data), [
+    { scope: 'project', path, bodyMarkdown: 'Local review' }, reference,
+  ]);
+});
+
 const projectId = '17a1dc20-8f27-4474-9142-3478b878610f';
 const id = '51437daf-a0b2-48b7-88a9-8f87fdd28dbd';
 const scopedPath = 'docs/knowledge/rules/example.md';
@@ -168,4 +183,74 @@ test('compact explorer leaves continuations, errors, mixed scopes and ambiguous 
     const result = { ok: true, data: { ...page, ...change } };
     assert.equal(compactRead('explore_docs', args, result), result);
   }
+});
+
+test('index-v3 keeps the current 15 and the five referenced previews separate, with policies, ranks and origins intact', () => {
+  const rule = { level: 'decisions', items: { rules: 'on' } };
+  const projects = [{ id: 'other', name: 'Handbook', slug: 'team' }];
+  const local = Array.from({ length: 15 }, (_, i) => ({
+    id: 'doc-' + i, title: 'Guide ' + i, path: 'docs/' + i + '.md', tldr: 'Local',
+    tldrTruncated: false, signals: ['recently_updated'],
+  }));
+  const referenced = local.slice(0, 5).map(row => ({
+    ...row, id: 'other-' + row.id, projectId: 'other', projectSlug: 'team',
+    scopedPath: 'projects/team/' + row.path, tldr: 'Remote', tldrTruncated: true,
+    signals: ['frequent', 'recent_beneficial'],
+    retrievalContext: [{ situation: 'Review', reason: 'Check the guide', direction: 'beneficial', evidenceCount: 2 }],
+  }));
+  const full = { ok: true, data: {
+    view: 'index-v3', project: { id: 'current', name: 'Website' },
+    recordingPolicy: rule, readEvaluationPolicy: { mode: 'all' }, dreamingPolicy: { conversationReviewMode: 'full' },
+    global: { visibility: 'private', versionToken: 'v2' }, guidance: 'Search for more',
+    counts: { documents: 21, tags: 7 },
+    documents: { total: 20, returned: 15, truncated: true, truncationReasons: ['limit'], items: local },
+    references: { projects, totalProjects: 3, projectsTruncated: true, documents: {
+      total: 19, returned: 5, truncated: true, truncationReasons: ['limit', 'byte_budget'], items: referenced,
+    } },
+  } };
+  const original = structuredClone(full);
+  const out = compactRead('get_project_context', { project_id: 'current', view: 'index-v3' }, full);
+  assert.deepEqual(full, original);
+  const expected = structuredClone(original);
+  for (const doc of expected.data.documents.items) delete doc.id;
+  for (const doc of expected.data.references.documents.items) {
+    doc.path = 'projects/team/' + doc.path;
+    delete doc.id;
+    delete doc.scopedPath;
+    delete doc.projectSlug;
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), expected);
+  assert.ok(encode(JSON.stringify(out)).length < encode(JSON.stringify(full)).length);
+});
+
+test('compact overview never invents references or silently rewrites a legacy overview or failed lookup', () => {
+  const documents = { items: [{ id: 'local', path: 'docs/guide.md', title: 'Guide', tldr: 'Start', signals: ['frequent'] }] };
+  for (const result of [
+    { ok: false, error: { code: 'FORBIDDEN' } },
+    { ok: true, data: { documents } },
+    { ok: true, data: { view: 'index', documents } },
+    { ok: true, data: { view: 'index-v4', documents } },
+  ]) assert.equal(compactRead('get_project_context', {}, result), result);
+  const v2 = compactRead('get_project_context', {}, { ok: true, data: { view: 'index-v2', documents } });
+  assert.deepEqual(JSON.parse(JSON.stringify(v2.data)), {
+    view: 'index-v2', documents: { items: [{ path: 'docs/guide.md', title: 'Guide', tldr: 'Start' }] },
+  });
+});
+
+test('index-v3 respects a restricted scope and keeps empty references explicit', () => {
+  const references = { projects: [], totalProjects: 0, projectsTruncated: false,
+    documents: { items: [], returned: 0, total: 0, truncated: false, truncationReasons: [] } };
+  const documents = { items: [{ id: 'shared', path: 'docs/same.md', scopedPath: 'shared/docs/same.md',
+    title: 'Policy', tldr: 'Read', tldrTruncated: false, signals: ['frequent'] }] };
+  const data = { view: 'index-v3', documents, references };
+  const result = compactRead('get_project_context', { scope: 'shared', view: 'index-v3' }, { ok: true, data });
+  assert.deepEqual(result.data.references, references);
+  assert.equal(result.data.documents.items[0].path, 'shared/docs/same.md');
+});
+
+test('a missing origin never promotes a remote preview to a local path', () => {
+  const remote = { id: 'doc', projectId: 'remote', projectSlug: 'team', path: 'docs/guide.md' };
+  const data = { view: 'index-v3', documents: { items: [] }, references: { documents: { items: [remote] } } };
+  const result = { ok: true, data };
+  assert.equal(compactRead('get_project_context', {}, result), result);
 });

@@ -51,6 +51,15 @@ function advertisesUnifiedTree(schema) {
   return Array.isArray(variants) && variants.length > 0 && variants.every(advertisesUnifiedTree);
 }
 
+const indexViews = ['index-v3', 'index-v2', 'index'];
+
+// Only explicit overview requests negotiate a view. Untyped get_project_context
+// calls, including setup diagnostics, still ask the server for its summary.
+export function overviewView(schema) {
+  const view = schema.properties?.view;
+  return indexViews.find(name => view?.const === name || (Array.isArray(view?.enum) && view.enum.includes(name)));
+}
+
 function advertisesRetrievalContext(schema) {
   const option = schema.properties?.includeRetrievalContext;
   if (option?.const !== undefined) return option.const === true;
@@ -116,6 +125,7 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
           const options = {};
           const scopes = inputSchema.properties?.scope?.enum;
           if (scopedReadNames.has(name) && Array.isArray(scopes) && scopes.includes('all')) options.scope = 'all';
+          if (name === 'get_rules_index' && Array.isArray(scopes) && scopes.includes('references')) options.scope = 'references';
           if (advertisesUnifiedTree(inputSchema)) options.tree = 'unified';
           if (name === 'get_project_context' && advertisesRetrievalContext(inputSchema)) options.includeRetrievalContext = true;
           defaults.set(name, options);
@@ -205,7 +215,7 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
         return await uploadLocalImage({ scene, root: binding?.root ?? root, args, endpoint: url, credential: () => readCredential(credentialPath, projectId, workspaceId) });
       }
       const defaults = { ...argumentDefaults?.get(name) };
-      if (args?.view !== 'index' && args?.view !== 'index-v2') delete defaults.includeRetrievalContext;
+      if (!indexViews.includes(args?.view)) delete defaults.includeRetrievalContext;
       const forwarded = Object.keys(defaults).length > 0 ? { ...params, arguments: { ...defaults, ...args } } : params;
       return await withBots(forwarded, { ...botOptions(binding), send: async data => {
         // Record which model made this change when the host runtime identifies it; otherwise keep an agent's own claim, marked as reported.

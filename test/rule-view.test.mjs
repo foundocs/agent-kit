@@ -80,6 +80,31 @@ test('errors, new fields, cursors, incomplete descriptions and legacy shapes rem
   assert.equal(ruleView(page,{...args,directory:'ui'},known),page);
 });
 
+test('same-name local and reference rules retain distinct sources and invalidate reuse on removal or rename', () => {
+  const projectSlug = 'style';
+  const remote = { ...rule, projectSlug, scopedPath: 'projects/style/docs/knowledge/rules/review.md' };
+  const directory = { ...directories[0], projectSlug };
+  const index = { ok: true, data: { ...result.data, directories: [...directories, directory], rootRules: [rule, remote] } };
+  const first = ruleView(index, args, known);
+  assert.deepEqual(first.data.rootRules, [[rule.file, rule.title, rule.tldr], remote]);
+  assert.deepEqual(first.data.directories, [['ui', directories[0].description], directory]);
+  assert.match(first.data.stamp, /^.{20}$/);
+  const reuse = { ...scope, known: first.data.stamp };
+  assert.deepEqual(ruleView(index, args, reuse), { ok: true, data: { unchanged: true } });
+  assert.deepEqual(ruleView(result, args, reuse), view);
+  assert.notEqual(ruleView(result, { ...args, scope: 'project' }, known).data.stamp, view.data.stamp);
+  const folder = { ok: true, data: { rules: [rule, { ...remote, tags: ['Review'] }], nextCursor: null } };
+  const query = { ...args, scope: 'references', directory: '.' };
+  const selected = ruleView(folder, query, scope);
+  assert.deepEqual(selected.data.rules, [[rule.file, rule.title, rule.tldr], { ...remote, tags: ['Review'] }]);
+  Object.assign(folder.data.rules[1], { projectSlug: 'renamed', scopedPath: 'projects/renamed/docs/knowledge/rules/review.md' });
+  const renamed = ruleView(folder, query, { ...scope, known: selected.data.stamp });
+  assert.equal(renamed.data.rules[1].scopedPath, 'projects/renamed/docs/knowledge/rules/review.md');
+  assert.notEqual(renamed.data.stamp, selected.data.stamp);
+  directory.description = null;
+  assert.deepEqual(ruleView(index, args, reuse), index);
+});
+
 test('stamps remain usable as standalone CLI option values', () => {
   for (let i = 0; i < 256; i++) {
     const { stamp } = ruleView(result, args, {...scope, session: String(i)}).data;
