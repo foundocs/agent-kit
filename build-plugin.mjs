@@ -33,6 +33,7 @@ doc('graph', text => text.replace('from the exact configuration named by the gov
 doc('documents', text => text.replace('run `call --overview`', 'call get_project_context')
   .replace('See the main skill for batch limits and older-server fallback.', 'See [batch limits](document-operations.md).'));
 doc('project-work', text => text
+  .replace('## Applicable rules', '## Applicable rules\n\nIf available, prefer `read_compact` with `project_id`, `tool:"get_rules_index"`, `args:{scope:"references"}` and one UUID `sessionId` per chat. Local rows use [directory,description] and [file,title,tldr,tags?]. References stay objects. Keep the stamp per project, scope and directory. Send it as `knownStamp` only while those complete rows and policies remain visible. After context loss or a switch, omit it. `unchanged` covers only the index. Always read required rule bodies. For other compact reads move only `project_id` outside `args`. Use qualified preview paths. Retain scope, tracking and paging. If unavailable use ordinary tools.')
   .replace('The bridge requests direct references when supported.', 'Request scope references when supported.')
   .replace(/Use `call --overview`[^\n]+/, 'Request get_project_context with view index-v3 when advertised. Otherwise use index-v2, index or summary. Reuse a current overview.')
   .replace(' (automatic on current bridges)', '')
@@ -42,7 +43,9 @@ doc('lookup', text => text
   .replace(/For 2–10 questions[^\n]*?For meaning/, 'Start with search_docs preview. For meaning')
   .replace('Start with `evidence', 'In explore_docs start with `evidence')
   .replace(/inspect only inputSchema with `tools [^`]+`/, 'inspect the corresponding live input schema'));
-doc('mcp-examples', text => text.replace('Reconnect MCP or use the project-pinned CLI', 'Reconnect MCP')
+doc('mcp-examples', text => text
+  .replace(/With the npm launcher [^\n]+?private stdin\. /, '')
+  .replace('Reconnect MCP or use the project-pinned CLI', 'Reconnect MCP')
   .replace(/inspect only inputSchema from [^\n]+/, 'inspect the corresponding live input schema.'));
 doc('attachments', text => text.slice(0, text.indexOf('## Excalidraw')) +
   '## Images and Excalidraw\n\nUse upload_image or upload_excalidraw with the selected project_id and only authorized content. For local paths, follow [local helpers](local-helpers.md). Insert the returned Markdown. An image URL is public even when the document is private. Explain that exposure before uploading. Excalidraw readers can retrieve scene JSON. Check for hidden private data and disclose the audience before sharing.\n');

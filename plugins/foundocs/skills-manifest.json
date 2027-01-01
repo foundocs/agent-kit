@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "files": [
     {
       "path": "skills/foundocs-capture-episode/SKILL.md",
@@ -38,8 +38,8 @@
     },
     {
       "path": "skills/foundocs/SKILL.md",
-      "sha256": "9d50338bf095b73116442e8cca9dd5d76aa87bcaee3e2808344c41c2b1e560a6",
-      "bytes": 2663
+      "sha256": "41310379b7e2efc61c884a48e03560446f5baf8803f19ee0b371eadeaf1a0254",
+      "bytes": 2934
     },
     {
       "path": "skills/foundocs/references/attachments.md",
@@ -123,13 +123,13 @@
     },
     {
       "path": "skills/foundocs/references/mcp-examples.md",
-      "sha256": "990f2eb2e821c66ef82a75e517fe42d4951dd7c0016927066258e06aced18ac6",
-      "bytes": 2350
+      "sha256": "31ce5cd0ef696270d41e44cc9324c75c890e366382607a66a80067eaa511846f",
+      "bytes": 3358
     },
     {
       "path": "skills/foundocs/references/project-work.md",
-      "sha256": "1fddc9d1934c29d235575322064aa568423d67293a5bf80a4f91d6901dcc4868",
-      "bytes": 3221
+      "sha256": "df32995d4d20e390e7bad20f2d30b04f739d74329da4a8ba65242e3788f8b5e9",
+      "bytes": 3864
     },
     {
       "path": "skills/foundocs/references/recall.md",

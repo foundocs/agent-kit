@@ -232,6 +232,15 @@ for (const preview of [false, true]) test(`direct MCP lookup guidance ships for 
     for (const [, relative] of examples.matchAll(/\]\(([^)#]+)/g)) assert.ok(assets.has(base + 'references/' + relative));
     const calls = Object.fromEntries([...examples.matchAll(/^## (\w+)\n[^#]*?```json\n(.*?)\n```/gm)]
       .map(([, tool, json]) => [tool, JSON.parse(json)]));
+    assert.match(entry, /execute_read.*references\/mcp-examples.md/);
+    assert.deepEqual(Object.keys(calls.execute_read).sort(), ['code', 'project_id']);
+    assert.equal(calls.execute_read.project_id, 'PROJECT');
+    const program = calls.execute_read.code;
+    assert.doesNotMatch(program, /project_id|scope:/);
+    assert.match(program, /await fd\.get_doc\(.*taskId:'TASK',readId:'READ1'.*await fd\.search_docs\(.*query:d.title.*taskId:'TASK',readId:'READ2'/);
+    assert.match(examples, /older servers.*direct calls.*Current project only/);
+    assert.match(examples, /data\.reads.*error\.details\.reads.*retrievals/);
+    assert.ok(encode(examples.split('## execute_read')[1]).length <= 300, 'deferred Code Mode example budget');
     assert.deepEqual(calls.get_project_context, { project_id: 'PROJECT', view: 'index-v3' });
     assert.deepEqual(calls.get_doc, {
       project_id: 'PROJECT', scope: 'references', path: 'projects/style/docs/guide.md',

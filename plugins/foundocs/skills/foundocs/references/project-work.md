@@ -1,5 +1,7 @@
 ## Applicable rules
 
+If available, prefer `read_compact` with `project_id`, `tool:"get_rules_index"`, `args:{scope:"references"}` and one UUID `sessionId` per chat. Local rows use [directory,description] and [file,title,tldr,tags?]. References stay objects. Keep the stamp per project, scope and directory. Send it as `knownStamp` only while those complete rows and policies remain visible. After context loss or a switch, omit it. `unchanged` covers only the index. Always read required rule bodies. For other compact reads move only `project_id` outside `args`. Use qualified preview paths. Retain scope, tracking and paging. If unavailable use ordinary tools.
+
 Before changes or review, check `get_rules_index`. Skip discovery for self-contained tasks. A targeted document question alone needs no index. For information only read or search directly. Reuse current results. Recheck before acting or when references change.
 
 - Request scope references when supported. Keep the bound project_id and scope across pages. Match titles, summaries and tags. Read local rules under docs/knowledge/rules/<directory>/<file>, omitting ".". Read rules carrying projectSlug by exact scopedPath with `scope: "references"`, even for identical filenames.
