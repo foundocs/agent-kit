@@ -25,7 +25,7 @@ async function readJson(stream, limit) {
   catch { fail('Expected a UTF-8 JSON object.'); }
 }
 
-function candidateRows(draft, binding) {
+export function candidateRows(draft, binding) {
   if (!uuid.test(binding?.project_id) || draft?.projectId !== binding.project_id) fail('The draft must match the governed project binding.');
   if (!/^\d{4}-\d\d-\d\d$/.test(draft.created) || new Date(draft.created).toJSON()?.slice(0, 10) !== draft.created) fail('Invalid document creation date.');
   if (!Array.isArray(draft.items) || !draft.items.length) fail('No documents to review.');

@@ -1,6 +1,38 @@
 # Foundocs
 
-Connect a project to Foundocs and give your coding agent access to its documents and memory. Requires Node.js 22.19 or later.
+Connect a project to Foundocs and give your coding agent access to its documents and memory.
+
+## Codex and Claude Code plugins
+
+Choose the [Foundocs plugin](plugins/foundocs) to sign in through your host. It includes the remote MCP connection and four skills. Core workflows need no npm package. Local file helpers require Node.js 22.19 or later.
+
+**Codex**
+
+```sh
+codex plugin marketplace add foundocs/foundocs-setup
+codex plugin add foundocs@foundocs
+```
+
+**Claude Code**
+
+```text
+/plugin install foundocs --marketplace foundocs/foundocs-setup
+```
+
+Or use the two CLI commands:
+
+```sh
+claude plugin marketplace add foundocs/foundocs-setup
+claude plugin install foundocs@foundocs
+```
+
+Start a new chat in the intended project folder. Ask “Connect this folder to Foundocs.” Complete the sign-in and choose the workspaces this client can access. Pick a project or explicitly confirm creation of a private one. The plugin verifies access and saves the project ID in that folder's `foundocs.json`. No token goes in the repository. To use a different project for another folder, select it there. Without file access your selection lasts for the chat.
+
+These are repository marketplaces. Approval and publication in third-party public directories are separate. See [plugin setup, verification and release](plugins/README.md). If your project already has a managed CLI installation, keep using it or follow its rollback instructions before switching integrations. Avoid two competing Foundocs connections for the same folder.
+
+## npm installer
+
+The following installation instructions require Node.js 22.19 or later.
 
 ## Connect your agent
 

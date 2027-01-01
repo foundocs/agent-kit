@@ -26,6 +26,7 @@ export function safeText(text) {
   return text.replace(/(\bauthorization\s*[:=]\s*)(?:bearer|basic)\s+[^\s,;]+/ig, '$1[redacted]')
     .replace(/\b(?:sk-[\w-]{12,}|sd_(?:agent|setup|key)_[\w-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[\w]{16,}|AKIA[A-Z0-9]{16})\b/g, '[redacted]')
     .replace(/\bBearer\s+[a-z0-9+/.=_-]+/ig, 'Bearer [redacted]')
+    .replace(/(\bfdo_(?:at|rt)_|\/api\/plugin-upload#)[a-z0-9_-]{8,}/ig, '[redacted]')
     .replace(/(\b(?:authorization|api[_-]?key|password|access[_-]?token|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/ig, '$1[redacted]');
 }
 

@@ -1,0 +1,3 @@
+# Keep the get_skills release checksums identical to raw GitHub bytes.
+/plugins/foundocs/skills/** text eol=lf
+/plugins/foundocs/skills-manifest.json text eol=lf

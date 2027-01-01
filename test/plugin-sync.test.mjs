@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { mkdtemp, mkdir, symlink, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { syncSkills } from '../plugins/foundocs/skills/foundocs/scripts/sync-skills.mjs';
+
+const sha = data => createHash('sha256').update(data).digest('hex');
+const base = 'https://raw.githubusercontent.com/foundocs/foundocs-setup/' + '3'.repeat(40) + '/plugins/foundocs/';
+const version = '0.1.0';
+const fixtures = {
+  'skills/foundocs/SKILL.md': 'Foundocs 도움말',
+  'skills/foundocs/references/link.md': 'Reference',
+  'skills/foundocs/scripts/setup.mjs': 'throw Error("must not run")',
+  'skills/foundocs-initial-import/SKILL.md': 'Import',
+};
+
+async function fixture(t, modify = () => {}) {
+  const root = await mkdtemp(join(tmpdir(), 'plugin-sync-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const files = Object.entries(fixtures).map(([path, body]) => ({ path, bytes: Buffer.byteLength(body), sha256: sha(body) }));
+  modify(files);
+  const json = JSON.stringify({ version, files });
+  const release = { version, unchanged: false, manifestUrl: base + 'skills-manifest.json', sha256: sha(json) };
+  const requests = [];
+  const send = async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.credentials, 'omit');
+    assert.ok(!options.headers);
+    requests.push(url);
+    if (url === release.manifestUrl) return new Response(json);
+    return new Response(fixtures[url.slice(base.length)]);
+  };
+  return { root, release, send, requests };
+}
+
+for (const [client, host] of [['codex', '.agents'], ['claude', '.claude']]) {
+  test(client + ' standalone install verifies pinned content and preserves existing skills', async t => {
+    const { root, release, send, requests } = await fixture(t);
+    await mkdir(join(root, host, 'skills', 'unrelated'), { recursive: true });
+    assert.deepEqual(await syncSkills(root, client, release, send), { installed: ['foundocs', 'foundocs-initial-import'], version, files: 4 });
+    assert.deepEqual(requests.sort(), [release.manifestUrl, ...Object.keys(fixtures).map(path => base + path)].sort());
+    for (const [path, text] of Object.entries(fixtures)) assert.equal(await readFile(join(root, host, path), 'utf8'), text);
+    const file = join(root, host, 'skills/foundocs/SKILL.md');
+    await writeFile(file, 'user edit');
+    await assert.rejects(syncSkills(root, client, release, send), /existing destination/);
+    assert.equal(await readFile(file, 'utf8'), 'user edit');
+    assert.deepEqual(await readdir(join(root, host, 'skills/unrelated')), []);
+  });
+}
+
+test('rejects unpinned releases and avoids downloads when unchanged', async t => {
+  const { root, release, send, requests } = await fixture(t);
+  await syncSkills(root, 'codex', { version, unchanged: true }, send);
+  for (const manifestUrl of [base.replace('3'.repeat(40), 'main'), base.replace('githubusercontent.com', 'example.org')]) {
+    await assert.rejects(syncSkills(root, 'codex', { ...release, manifestUrl: manifestUrl + 'skills-manifest.json' }, send));
+  }
+  assert.deepEqual(requests, []);
+  await assert.rejects(syncSkills(root, 'codex', { ...release, sha256: '0'.repeat(64) }, send));
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('rejects tampering, duplicate files and traversal before installation', async t => {
+  for (const mutate of [files => files.push(files[0]), files => { files[3].bytes++; },
+    files => { files[2].path = 'skills/foundocs/../other.md'; }, files => { files[1].sha256 = '0'.repeat(64); }]) {
+    const { root, release, send } = await fixture(t, mutate);
+    await assert.rejects(syncSkills(root, 'claude', release, send));
+    assert.deepEqual(await readdir(root), []);
+  }
+});
+
+test('refuses redirected folders without writing into their destination', async t => {
+  const { root, release, send } = await fixture(t);
+  await mkdir(join(root, 'other'));
+  await symlink(join(root, 'other'), join(root, '.agents'));
+  await assert.rejects(syncSkills(root, 'codex', release, send));
+  assert.deepEqual(await readdir(join(root, 'other')), []);
+});
