@@ -1,6 +1,6 @@
 {
   "name": "foundocs",
-  "version": "0.7.42",
+  "version": "0.7.43",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
     "summary": "Project overviews and rule lookups now include direct references on supported servers. Use call --overview to select the best available index."
