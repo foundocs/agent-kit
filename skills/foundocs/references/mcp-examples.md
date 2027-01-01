@@ -4,6 +4,24 @@
 
 Replace PROJECT with foundocs.json project_id, A/B with preview IDs, TASK with the task UUID, READ and BATCH with fresh UUIDs. Check outer ok before using data. For unfamiliar options or version differences inspect only inputSchema from `tools --root ROOT --client HOST --name TOOL --compact`. Avoid full specs. HOST is codex, claude, gemini (Antigravity), grok-bot or generic.
 
+## get_project_context
+
+Use this only for a broader overview and only if the server advertises index-v3. See [project work](project-work.md) for earlier views and the separate rules index.
+
+```json
+{"project_id":"PROJECT","view":"index-v3"}
+```
+
+Check data.references.projects for direct references and data.references.documents for their combined sample. A project may have no document in the sample.
+
+## get_doc
+
+For a referenced document, copy its exact scopedPath into path. Keep the bound project_id.
+
+```json
+{"project_id":"PROJECT","scope":"references","path":"projects/style/docs/guide.md","taskId":"TASK","readId":"READ","purpose":"Verify the style guide"}
+```
+
 ## search_docs
 
 ```json

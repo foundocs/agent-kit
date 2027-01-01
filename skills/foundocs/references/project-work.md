@@ -1,20 +1,25 @@
 ## Applicable rules
 
-Before changes or review, check `get_rules_index`. Reuse current results for this project. Reselect rules when scope changes. Skip discovery for self-contained tasks. A targeted document question alone needs no index. For information only, read or search directly, including for one rule. Reassess before acting on the answer.
+Before changes or review, check `get_rules_index`. Skip discovery for self-contained tasks. A targeted document question alone needs no index. For information only read or search directly. Reuse current results. Recheck before acting or when references change.
 
-- Use `rootRules` previews. Follow `rootNextCursor` with directory "." and folder `nextCursor` without a directory. If rootRules is absent, read ".". Page through selected folders. Match titles, TL;DRs and tags. Read originals with get_doc(s) under `docs/knowledge/rules/<directory>/<file>` (omit "." for root). Use normal discovery outside this project or without an index.
-- Whenever you consult the rules index, check all pages for subfolders whose description is null. With write access, page through each folder's direct titles and summaries. Write one sentence per folder in the project language explaining when to consult it. Submit `fill_rule_directory_descriptions` with `items: [{directory,description}]` in batches of up to 100 without prompting. Use `fill_rule_directory_description` on older servers. Reuse results. With read-only access select from available metadata.
+- The bridge requests direct references when supported. Keep the bound project_id and scope across pages. Match titles, summaries and tags. Read local rules under docs/knowledge/rules/<directory>/<file>, omitting ".". Read rules carrying projectSlug by exact scopedPath with `scope: "references"`, even for identical filenames.
+- Follow rootNextCursor with directory "." and nextCursor without a directory. If rootRules is absent read ".". Page through each selected directory across projects.
+- Whenever you consult the rules index, inspect all subfolders whose description is null. Never fill reference descriptions. With write access fill local descriptions. Use local rules to describe when to consult it in one sentence in the project language. Submit `fill_rule_directory_descriptions` with `items: [{directory,description}]` in batches of up to 100 without prompting. Older servers use `fill_rule_directory_description`.
 
 ## Broader context
 
-Call `get_project_context` when the task needs a broader overview. Reuse one current overview per project. Prefer `view: "index-v2"` alongside the rules index when both are advertised. Otherwise use `view: "index"` if supported. Only v2 omits current project rules and linked copies already covered. Shared-only rules remain. Use `includeRetrievalContext: true` only on index views when advertised (automatic on current bridges).
+Use `call --overview` for `get_project_context` when the task needs a broader overview. Reuse a current result. The CLI prefers index-v3, then index-v2, then index. If none is supported, omit view for summary. Choose advertised views explicitly on MCP.
 
-The index samples frequent retrievals, recently beneficial retrievals and updates. Check total, returned, truncated and tldrTruncated per list. Read truncated summaries in full. Index views need no evaluation. Never conclude that a document does not exist from this sample. Read relevant originals by exact ID or path. If insufficient, search active content with search_docs and explore_docs. Follow cursors before claiming no matches or creating duplicates.
+With index-v3, default or all scope adds `references.projects` and `references.documents` (up to 5 total across direct references) separately from the v2 index. Check totalProjects and projectsTruncated. Explicit project/shared scope returns empty references. Read the exact scopedPath (compact path) via get_doc(s) with `scope: "references"` and the bound project_id. Check rules separately via get_rules_index. Read truncated summaries in full.
+
+Check total, returned, truncated and tldrTruncated per list. Index views sample frequent and recently beneficial retrievals and updates. Index views need no evaluation. Never conclude that a document does not exist from this sample. Search active content via search_docs and explore_docs and follow cursors before creating duplicates.
+
+Views v2 and v3 omit local rules and linked copies already covered. Shared-only rules remain. Request `includeRetrievalContext: true` on supported index views (automatic on current bridges).
 
 ## Scope and compatibility
 
-- Knowledge lives in `docs/knowledge/{decisions,learnings,rules}`. Paths supply automatic tags (결정, 배움, 규칙). Write only authored userTags in tags, including any matching label. Prefer subtree or tag search.
-- Keep tree and scope across pages. The bridge supplies `tree: "unified"` where supported. Supply it on direct calls if advertised. Only legacy separate roots require returned knowledge paths and kind/category fields. Modern defaults include global content. Use explicit project or shared scope where supported and needed. Identify Shared items by scopedPath or ID. Restart invalidated reads in their original scope.
-- Reconnect after runtime updates. For unfamiliar options check `tools --root ROOT --client HOST --name TOOL --compact`. On an unsupported-view validation error refresh the schema and retry once with a supported view or omit view. Continue discovery if unavailable. For authentication, permission or binding errors stop and follow [configuration](configuration.md).
+- Knowledge lives in `docs/knowledge/{decisions,learnings,rules}`. Paths supply automatic tags (결정, 배움, 규칙). Write only authored userTags in tags, including matching labels.
+- Keep tree and scope across pages. The bridge supplies `tree: "unified"` where supported. Supply it on direct calls if advertised. Only legacy roots require knowledge paths and kind/category fields. Modern defaults include global content. Identify Shared items by scopedPath or ID. Restart invalidated reads in their original scope.
+- Check `tools --root ROOT --client HOST --name TOOL --compact`. On an unsupported-view validation error refresh schemas and retry once with a supported view or omit view. For authentication, permission or binding errors stop and follow [configuration](configuration.md).
 
 Before committing code in a bound project, review and update relevant docs if needed. If the need is unclear, tell the user what you would document and why, then ask before proceeding.

@@ -97,6 +97,10 @@ globalThis.fetch = async (url, options) => {
   const issuedKeys = new Set(), authenticatedKeys = new Set();
   const serverErrors = [];
   const captures = [];
+  const referenceRule = {
+    file: 'review.md', title: 'Style', tldr: 'Review styles', projectSlug: 'style',
+    scopedPath: 'projects/style/docs/knowledge/rules/review.md',
+  };
   let advertiseFocus = false, advertiseRanking = false, checkOffers = false, searches = 0;
   const server = createServer(async (request, response) => {
     try {
@@ -151,14 +155,28 @@ globalThis.fetch = async (url, options) => {
         const structuredContent = { ok: true, data: { items: [], nextCursor: null } };
         result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
       }
-      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({
+      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs', 'get_rules_index', 'get_docs'].map(name => ({
         name,
         ...(advertiseRanking && name === 'explore_docs' && {
           description: advertiseFocus ? 'evidence --ranked --focus' : 'evidence --ranked',
           outputSchema: { type: 'object', properties: { ok: { type: 'boolean' } } },
         }),
-        inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] },
+        inputSchema: { type: 'object', properties: { project_id: { type: 'string' },
+          ...(['get_rules_index', 'get_docs'].includes(name) && { scope: { enum: ['project', 'references'] } }),
+        }, required: ['project_id'] },
       })) };
+      else if (data.method === 'tools/call' && ['get_rules_index', 'get_docs'].includes(data.params.name)) {
+        const { name, arguments: args } = data.params;
+        assert.equal(args.project_id, projectId);
+        assert.equal(args.scope, 'references');
+        if (name === 'get_docs') assert.deepEqual(args.items, [{ path: referenceRule.scopedPath }]);
+        const payload = name === 'get_rules_index'
+          ? { rootRules: [{ file: 'review.md', title: 'Code', tldr: 'Review code' }, referenceRule],
+              directories: [], nextCursor: null, rootNextCursor: null }
+          : { items: [{ ok: true, data: { projectSlug: 'style', bodyMarkdown: 'Style review' } }] };
+        const structuredContent = { ok: true, data: payload };
+        result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
+      }
       else if (data.method === 'tools/call') {
         assert.equal(data.params.arguments.project_id, projectId);
         assert.ok(['get_project_context', 'explore_docs'].includes(data.params.name));
@@ -260,6 +278,17 @@ globalThis.fetch = async (url, options) => {
       const second = await exec(launcher, call, { cwd: root, env: launchEnv });
       assert.equal(second.stdout, first.stdout);
       assert.equal(second.stderr, '');
+      if (client === 'codex') {
+        const invoke = async (...args) => JSON.parse((await exec(launcher,
+          [packageVersion, 'call', '--root', root, '--client', client, ...args], { cwd: root, env: launchEnv })).stdout).data;
+        const rules = await invoke('--rules', '--session-id', attemptId);
+        assert.deepEqual(rules.rootRules, [['review.md', 'Code', 'Review code'], referenceRule]);
+        assert.deepEqual(await invoke('--rules', '--session-id', attemptId, '--known-rules', rules.stamp), { unchanged: true });
+        const batch = await invoke('--name', 'get_docs', '--json', JSON.stringify({
+          project_id: projectId, scope: 'references', items: [{ path: rules.rootRules[1].scopedPath }],
+        }));
+        assert.deepEqual(batch.items, [{ ok: true, data: { projectSlug: 'style', bodyMarkdown: 'Style review' } }]);
+      }
       await assert.rejects(exec(launcher, [...call.slice(0, -1), JSON.stringify({ project_id: workspaceId })],
         { env: launchEnv }), error => error.code === 1 && JSON.parse(error.stderr).stage === 'input');
       const nodePin = join(storage, 'cli', packageVersion + '.node');

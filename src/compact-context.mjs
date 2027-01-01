@@ -148,9 +148,23 @@ export function compactRead(name, args, result) {
   if (name === 'get_project_context' && data.view === 'index-v2' && Array.isArray(data.documents?.items)) {
     return { ok: true, data: { ...data, documents: { ...data.documents, items: data.documents.items.map(preview) } } };
   }
+  if (name === 'get_project_context' && data.view === 'index-v3') {
+    const { documents, references } = data;
+    // Never fall back to a local path for a referenced project. It may have a
+    // document at the same path, even when the project list itself was cut.
+    if (!Array.isArray(documents?.items) || !Array.isArray(references?.documents?.items) ||
+        !references.documents.items.every(row => row?.projectId && row.projectSlug &&
+          row.scopedPath === 'projects/' + row.projectSlug + '/' + row.path)) return result;
+    const page = (value, remote) => ({ ...value, items: value.items.map(row => ({
+      ...preview(row), signals: row.signals, ...(remote && { projectId: row.projectId }),
+    })) });
+    return { ...result, data: { ...data, documents: page(documents, false),
+      references: { ...references, documents: page(references.documents, true) } } };
+  }
   if (name === 'get_doc' || name === 'get_docs') {
     const doc = row => {
       if (typeof row?.bodyMarkdown !== 'string' || row.sharedLink || row.scope !== 'project') return row;
+      if (args.project_id && row.projectId !== args.project_id) return row;
       const { workspaceId, projectId, projectSlug, categoryTag, deletedAt, ...body } = row;
       return deletedAt ? row : body;
     };

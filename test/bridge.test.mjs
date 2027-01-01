@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { install, loadInstallation } from '../src/setup.mjs';
 import { openToolSession } from '../src/bridge.mjs';
+import { projectTools } from '../src/project-tools.mjs';
 
 const key = 'sd_private_bridge_error_test_key';
 const privateValue = 'private_response_sentinel';
@@ -93,7 +94,7 @@ async function bridge(t, options = {}) {
     const params = { name, arguments: { project_id: projectId, ...args } };
     return options.raw ? client.request({ method: 'tools/call', params }) : client.callTool(params);
   };
-  return { client, connect, call, calls, requests, projectId, server, checks, get stderr() { return stderr; } };
+  return { client, connect, call, calls, requests, projectId, server, checks, root, storageDir, get stderr() { return stderr; } };
 }
 
 test('managed stdio initializes locally and defers the remote handshake to a valid cached call', async t => {
@@ -267,6 +268,25 @@ test('stdio bridge checks the server even for a cached host and refreshes capabi
   ]);
 });
 
+test('rules use direct references only when advertised, keeping the bound project, cursors and explicit scope', async t => {
+  const name = 'get_rules_index';
+  const options = { pages: [[scopeTool(name, ['project', 'references'])]], result: { content: [] } };
+  const f = await bridge(t, options);
+  const project_id = f.projectId;
+  await f.call(name);
+  await f.call(name, { directory: '.', cursor: 'root-page' });
+  await f.call(name, { scope: 'project', directory: 'ui' });
+  options.pages = [[scopeTool(name, null)]];
+  await f.client.listTools(undefined, { cacheMode: 'refresh' });
+  await f.call(name);
+  assert.deepEqual(f.calls.map(call => call.arguments), [
+    { project_id, scope: 'references' },
+    { project_id, scope: 'references', directory: '.', cursor: 'root-page' },
+    { project_id, scope: 'project', directory: 'ui' },
+    { project_id },
+  ]);
+});
+
 test('stdio bridge negotiates the unified tree per tool and retains explicit arguments', async t => {
   const tree = { const: 'unified' };
   const branch = { type: 'object', properties: { tree } };
@@ -295,9 +315,40 @@ test('stdio bridge negotiates the unified tree per tool and retains explicit arg
   assert.deepEqual(f.calls.at(-1).arguments, { project_id: f.projectId });
 });
 
+test('call --overview uses the newest advertised index in one request and falls back to a summary on legacy servers', async t => {
+  const name = 'get_project_context';
+  const index = scopeTool(name);
+  const options = { pages: [[index]], skipDiscovery: true, result: { content: [] } };
+  const f = await bridge(t, options);
+  const invoke = (...flags) => projectTools('call', ['--root', f.root, '--client', 'codex', '--overview', ...flags], f.storageDir);
+  for (const flags of [['--rules'], ['--known-rules', 'stamp'], ['--name', 'get_doc'], ['--json', '{}']]) {
+    await assert.rejects(invoke(...flags), { stage: 'input' });
+  }
+  assert.deepEqual(f.calls, []);
+  const properties = index.inputSchema.properties;
+  properties.includeRetrievalContext = { const: true };
+  properties.view = { enum: ['index', 'index-v3', 'index-v2'] };
+  await invoke();
+  properties.view = { enum: ['index', 'index-v2'] };
+  await invoke();
+  properties.view = { const: 'index' };
+  delete properties.includeRetrievalContext;
+  await invoke();
+  delete properties.view;
+  delete properties.scope;
+  await invoke();
+  const project_id = f.projectId;
+  assert.deepEqual(f.calls.map(call => [call.name, call.arguments]), [
+    [name, { project_id, scope: 'all', view: 'index-v3', includeRetrievalContext: true }],
+    [name, { project_id, scope: 'all', view: 'index-v2', includeRetrievalContext: true }],
+    [name, { project_id, scope: 'all', view: 'index' }],
+    [name, { project_id }],
+  ]);
+});
+
 test('stdio bridge defaults retrieval context only for index calls on compatible servers', async t => {
   const index = scopeTool('get_project_context');
-  index.inputSchema.properties.view = { enum: ['index', 'index-v2'] };
+  index.inputSchema.properties.view = { enum: ['index', 'index-v2', 'index-v3'] };
   index.inputSchema.properties.includeRetrievalContext = { const: true };
   const search = scopeTool('search_docs');
   search.inputSchema.properties.view = { const: 'preview' };
@@ -306,12 +357,18 @@ test('stdio bridge defaults retrieval context only for index calls on compatible
 
   await f.call('get_project_context', { view: 'index', scope: 'project' });
   await f.call('get_project_context', { view: 'index-v2' });
+  await f.call('get_project_context', { view: 'index-v3' });
+  await f.call('get_project_context', { view: 'index-v3', scope: 'project' });
+  await f.call('get_project_context', { view: 'index-v3', scope: 'shared' });
   await f.call('get_project_context');
   await f.call('search_docs', { query: 'migration' });
   await f.call('search_docs', { query: 'migration', view: 'preview' });
   assert.deepEqual(f.calls.map(call => call.arguments), [
     { project_id: f.projectId, view: 'index', scope: 'project', includeRetrievalContext: true },
     { project_id: f.projectId, view: 'index-v2', scope: 'all', includeRetrievalContext: true },
+    { project_id: f.projectId, view: 'index-v3', scope: 'all', includeRetrievalContext: true },
+    { project_id: f.projectId, view: 'index-v3', scope: 'project', includeRetrievalContext: true },
+    { project_id: f.projectId, view: 'index-v3', scope: 'shared', includeRetrievalContext: true },
     { project_id: f.projectId, scope: 'all' },
     { project_id: f.projectId, scope: 'all', query: 'migration' },
     { project_id: f.projectId, scope: 'all', query: 'migration', view: 'preview' },

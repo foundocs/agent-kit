@@ -220,10 +220,23 @@ for (const preview of [false, true]) test(`direct MCP lookup guidance ships for 
     assert.match(lookup, /Reuse .*\(mcp-examples.md\).*unfamiliar options.*version changes.*only inputSchema/);
     const examples = assets.get(base + 'references/mcp-examples.md');
     assert.match(examples, /tools --root ROOT --client HOST --name TOOL --compact/);
-    assert.match(assets.get(base + 'references/project-work.md'), /tools --root ROOT --client HOST --name TOOL --compact/);
+    const discovery = assets.get(base + 'references/project-work.md');
+    assert.match(discovery, /tools --root ROOT --client HOST --name TOOL --compact/);
+    assert.match(entry, /call --overview/);
+    assert.match(discovery, /call --overview/);
+    assert.match(discovery, /index-v3.*index-v2.*index.*omit.*view/i);
+    assert.match(discovery, /references\.projects/);
+    assert.match(discovery, /references\.documents.*5.*across/i);
+    assert.match(discovery, /scopedPath.*scope: "references"/);
+    assert.match(assets.get(base + 'references/documents.md'), /call --overview/);
     for (const [, relative] of examples.matchAll(/\]\(([^)#]+)/g)) assert.ok(assets.has(base + 'references/' + relative));
     const calls = Object.fromEntries([...examples.matchAll(/^## (\w+)\n[^#]*?```json\n(.*?)\n```/gm)]
       .map(([, tool, json]) => [tool, JSON.parse(json)]));
+    assert.deepEqual(calls.get_project_context, { project_id: 'PROJECT', view: 'index-v3' });
+    assert.deepEqual(calls.get_doc, {
+      project_id: 'PROJECT', scope: 'references', path: 'projects/style/docs/guide.md',
+      taskId: 'TASK', readId: 'READ', purpose: 'Verify the style guide',
+    });
     assert.deepEqual(calls.search_docs, { project_id: 'PROJECT', query: 'retention', view: 'preview' });
     assert.deepEqual(calls.get_docs, { project_id: 'PROJECT', taskId: 'TASK', readId: 'READ',
       purpose: 'Verify retention limits', items: [{ id: 'A' }, { id: 'B' }] });
