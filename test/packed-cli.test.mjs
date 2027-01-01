@@ -199,7 +199,7 @@ globalThis.fetch = async (url, options) => {
     const assetNames = ['SKILL.md', 'references/writing-guide.md'];
     for (const name of assetNames) assert.equal(await readFile(join(skillRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-knowledge', name), 'utf8'));
     const foundocsRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
-    const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/mcp-examples.md', 'references/documents.md', 'references/dreaming.md', 'references/dream-archive.md', 'references/updates.md', 'scripts/check-update.mjs'];
+    const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/mcp-examples.md', 'references/documents.md', 'references/dreaming.md', 'references/dream-archive.md', 'references/dream-models.md', 'references/dream-conversations.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/dream-models.mjs'];
     for (const name of foundocsAssets) {
       const template = await readFile(join(extracted, 'skills/foundocs', name), 'utf8');
       assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), template

@@ -42,8 +42,8 @@ async function saveState(path, state) {
   } finally { await rm(temporary, { force: true }); }
 }
 
-export async function latestRelease(fetcher, timeoutMs = 5000) {
-  const response = await fetcher(ENDPOINT, {
+export async function registryJson(fetcher, url, timeoutMs, maxBytes) {
+  const response = await fetcher(url, {
     headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok || !response.body) throw new Error('Registry unavailable');
@@ -54,11 +54,15 @@ export async function latestRelease(fetcher, timeoutMs = 5000) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 256 * 1024) throw new Error('Registry response too large');
+      if (bytes > maxBytes) throw new Error('Registry response too large');
       chunks.push(value);
     }
   } finally { await reader.cancel(); }
-  const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+export async function latestRelease(fetcher, timeoutMs = 5000) {
+  const data = await registryJson(fetcher, ENDPOINT, timeoutMs, 256 * 1024);
   if (data.name !== PACKAGE || !stable(data.version)) throw new Error('Invalid release');
   const summary = typeof data.foundocsRelease?.summary === 'string'
     ? data.foundocsRelease.summary.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500) : null;

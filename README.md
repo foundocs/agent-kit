@@ -83,6 +83,20 @@ To switch between `grok-bot` and `generic`, reinstall with the same root, privat
 
 Workspace registrations are separate per client. Read the private workspace skill at the returned `skillPath` for either neutral client. Register the target client before relinking a folder.
 
+## Dreaming
+
+Ask your connected agent to run Dreaming. The chat coordinates the run and announces which models it plans to use. You can name a model in the request, for example “Dream with Astra”. This selects the document reviewer for this run and leaves the chat settings alone.
+
+| Review | Codex | Claude Code |
+| --- | --- | --- |
+| Extract missing discussions, when enabled | Luna low | Haiku |
+| Review documents | Sol medium | Sonnet |
+| Recheck difficult conflicts only | Astra high | Opus |
+
+For automatic selection on these hosts, the [skill](skills/foundocs/references/dream-models.md) checks the installed version's publication time using public npm metadata. This request sends no project data. After 30 days, on other hosts, or when the date or preferred model is unavailable, the agent chooses an available model with similar capabilities. If selection is unavailable, the current chat reviews documents.
+
+Conversation review requires native lightweight delegation. It covers only matching Codex and Claude histories and respects your review settings. Other hosts require explicit consent before scanning these histories. You can always skip local history and review stored documents alone.
+
 ## Use an existing connection
 
 A linked folder does not require a startup query. The installed instructions ask the agent to decide from the request and existing context first.

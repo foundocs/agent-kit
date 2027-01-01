@@ -5,6 +5,7 @@ import { join, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { UUID, hash } from './effect-core.mjs';
 import { storageBase } from './setup.mjs';
+import { isClient } from './skill-assets.mjs';
 import { privateDir, readJson, saveJson, withStateLock } from './effect-storage.mjs';
 import { INPUT_CHARS, WINDOW, boundDirectory, readMessages, safeText, transcripts } from './dream-transcripts.mjs';
 
@@ -190,7 +191,9 @@ export async function dreamSessions(action, directory, input, options = {}) {
       catch { throw Object.assign(Error('cannot_save_review'), { code: 'cannot_save_review' }); }
     };
     if (action === 'scan') {
-      if (!['codex', 'claude'].includes(input.host)) throw Error('invalid_host');
+      if (!isClient(input.host)) throw Error('invalid_host');
+      // Other clients may receive Codex/Claude history only after explicit consent.
+      if (!['codex', 'claude'].includes(input.host) && input.conversationConsent !== true) throw Error('consent_required');
       if (state.initialSince === undefined) {
         // Older journals may already contain unacknowledged or failed ranges.
         // Preserve their effective lower bound instead of moving it to a newer server run.

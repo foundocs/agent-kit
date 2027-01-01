@@ -173,7 +173,17 @@ test('inspects another positively bound checkout, reports pre-binding messages, 
   assert.deepEqual(pending.groups.flatMap(g => g.findings.map(m => m.summary)), ['perhaps automate']);
 });
 
-for (const host of ['codex', 'claude']) test('native ' + host + ' handoff handles both transcript sources without model CLIs', async t => {
+test('other hosts require explicit consent before scanning either source', async t => {
+  const f = await fixture(t);
+  for (const host of ['gemini', 'grok-bot', 'generic']) {
+    for (const conversationConsent of [undefined, false, 'true']) {
+      await assert.rejects(f.call('scan', { host, conversationConsent }), /consent_required/);
+    }
+  }
+  await assert.rejects(f.call('scan', { host: 'unknown', conversationConsent: true }), /invalid_host/);
+});
+
+for (const host of ['codex', 'claude', 'gemini', 'grok-bot', 'generic']) test('native ' + host + ' handoff handles both transcript sources without model CLIs', async t => {
   const f = await fixture(t);
   const now = Date.now() + 10;
   await f.codex([codexMessage(now, 'user', 'Inspect mock logging')]);
@@ -187,7 +197,8 @@ for (const host of ['codex', 'claude']) test('native ' + host + ' handoff handle
       child.once('close', code => { try { if(code) throw Error(err); resolve(JSON.parse(out)); } catch(e) { reject(e); } });
     });
   }
-  let report = await command('scan', { host });
+  const consent = ['codex', 'claude'].includes(host) ? {} : { conversationConsent: true };
+  let report = await command('scan', { host, ...consent });
   assert.equal(report.coverage.host, host);
   assert.equal(report.coverage.unprocessedMessages, 2);
   assert.doesNotMatch(JSON.stringify(report), /Keep text small|Inspect mock logging/);
