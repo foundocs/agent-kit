@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.38",
+  "version": "0.7.39",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Review linked claims and exceptions, compare archive evidence and report the concrete changes from Dreaming."
+    "summary": "Give each dream a title and a short summary, explain document changes, and record the evidence behind archive decisions."
   },
   "type": "module",
   "bin": {
