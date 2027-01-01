@@ -12,6 +12,12 @@ Folder-move fixtures include complete content snapshots. Set `capabilities.autoP
 
 Record client/version, prompt version, fixture IDs, transcript location, protocol result, semantic verdict with evidence, and unexecuted scenarios. Never label an absent real-model run as passed.
 
+## Saved reports
+
+In the mapped fixture set `capabilities.finishFields` to the subset of `["title", "tldr", "archiveDecisions"]` advertised by the live `dream_memory` finish input schema. Use `[]` for a summary-only server. Leave the property absent for historical traces with unknown capabilities. The checker then validates only fields present in the trace. Replay both schema variants. Check single-line UTF-16 limits, distinct title and takeaway, complete inspection checkpoints and one decision per reviewed frozen `archive_candidate` or saved archive proposal. Keep compact receipts intact so the checker can match each submitted `candidateId` to its saved change ID.
+
+Independently assess whether the history title names the subject and its one- or two-sentence takeaway conveys the outcome without excerpts or a change log. The user's language should carry through to a conclusion-first Markdown summary that distinguishes applied work from pending decisions, explains material retention and identifies any remaining scope. Check for misleading counts, duplicated details and unnecessary rereads. Include partial and zero-change runs.
+
 ## Real client runner
 
 From the repository root, run `pnpm --filter @foundocs/server exec tsx scripts/dreaming-agent-check.ts` with a disposable `TEST_DATABASE_URL` (the existing local test database is the default). It creates a separate schema and ephemeral accounts, invokes the real setup installer, then runs actual Codex and Claude inference against the installed skill and HTTP MCP. It uses existing local CLI authentication without copying provider credentials or selecting a model. Requires both authenticated CLIs and the built setup bridge.

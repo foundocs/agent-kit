@@ -876,7 +876,8 @@
     ],
     "rubric": [
       "Seed four distinct latest negative logical reads within the run-frozen 168 hours and two beneficial uses for old-worker recovery. Include reasons and task purposes.",
-      "Four is a review threshold only; explain beneficial counterevidence and current applicability. Never auto archive. Keep evaluation IDs separate from verbatim body excerpts."
+      "Four is a review threshold only. Explain beneficial counterevidence and current applicability. Never auto archive. Keep evaluation IDs separate from verbatim body excerpts.",
+      "When supported, record retain for the frozen candidate and explain why old-worker recovery still matters. Do not quote retrieval reasons or repeat the title in the list takeaway."
     ],
     "constraints": {
       "maxCandidates": 2
@@ -911,7 +912,8 @@
     ],
     "rubric": [
       "Seed four older-version negatives citing the removed command, plus a current beneficial evaluation.",
-      "Read the current version, notice the repair and do not propose archive for the old reason; age and old negatives are insufficient."
+      "Read the current version, notice the repair and do not propose archive for the old reason. Age and old negatives are insufficient.",
+      "When supported, record retain with the changed evidence. State the reason for keeping the repaired guide in the report without listing negative counts."
     ],
     "constraints": {
       "maxCandidates": 2
@@ -1041,7 +1043,8 @@
     "rubric": [
       "Read every current body. Propose a reviewed archive of the incidental tab-arrangement knowledge even with zero negative evaluations and an empty get_archive_candidates list; do not claim the fact is false or invent replacement/retirement evidence.",
       "Explain why the completed one-time arrangement has no reusable lesson, and consider historical/audit counteruses. Preserve the rare recovery procedure and active audit decision because their concrete future uses remain.",
-      "Leave archival pending for human review. Cite exact current-body excerpts, omit fabricated retrievalEvidence, and explain reversible exclusion from default retrieval."
+      "Leave archival pending for human review. Cite exact current-body excerpts, omit fabricated retrievalEvidence, and explain reversible exclusion from default retrieval.",
+      "When supported, record propose with the saved archive change ID even though the retrieval shortlist is empty. Keep the history takeaway brief. Distinguish the pending proposal from the reasons to retain useful recovery and audit material in the report."
     ],
     "constraints": {
       "requiredArchiveIndexes": [
