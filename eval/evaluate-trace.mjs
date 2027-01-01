@@ -21,6 +21,53 @@ function sharedOrLinked(item) {
   return item?.scope === 'shared' || Boolean(item?.sharedLink) || item?.path?.startsWith('shared/');
 }
 
+function checkFinishReport(args, fields, { archiveCandidates, inspected, proposals, submitted }, check) {
+  const bounded = (value, limit) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= limit;
+  check(typeof args.summary === 'string' && args.summary.trim(), 'Missing finish summary.');
+  for (const [name, limit] of [['title', 80], ['tldr', 180]]) {
+    if (fields) check(fields.includes(name) === Object.hasOwn(args, name), 'Finish ' + name + ' differs from advertised fields.');
+    if (Object.hasOwn(args, name)) check(bounded(args[name], limit) && !/[\r\n\u2028\u2029]/.test(args[name]), 'Invalid finish ' + name + '.');
+  }
+  if (typeof args.title === 'string' && typeof args.tldr === 'string') check(args.title.trim() !== args.tldr.trim(), 'Finish tldr repeats the title.');
+  if (!fields?.includes('archiveDecisions') && !Object.hasOwn(args, 'archiveDecisions')) return;
+  if (fields) check(fields.includes('archiveDecisions'), 'Unsupported archiveDecisions.');
+
+  // Compact receipts identify the saved change and its submitted candidate, but omit mutations.
+  const archives = new Map();
+  for (const change of proposals.values()) {
+    if (change.runId !== args.runId) continue;
+    const mutations = change.mutations ?? submitted.get(change.candidateId)?.mutations;
+    if (mutations?.length === 1 && mutations[0].type === 'archive') {
+      const contentId = mutations[0].contentId;
+      const ids = archives.get(contentId) ?? new Set();
+      ids.add(change.id);
+      archives.set(contentId, ids);
+    }
+  }
+  const reviewed = [...archiveCandidates].filter(id => args.status === 'completed' || inspected.has(id));
+  const required = new Set([...reviewed, ...archives.keys()]);
+  for (const candidate of submitted.values()) {
+    for (const mutation of candidate.mutations ?? []) if (mutation.type === 'archive') {
+      check(archives.has(mutation.contentId), 'Missing saved archive proposal receipt.');
+    }
+  }
+  if (!required.size && !Object.hasOwn(args, 'archiveDecisions')) return;
+  check(Array.isArray(args.archiveDecisions), 'Missing or invalid archiveDecisions.');
+  if (!Array.isArray(args.archiveDecisions)) return;
+  for (const entry of args.archiveDecisions) {
+    const { contentId, disposition, reason, changeId } = entry ?? {};
+    check(inspected.has(contentId), 'Archive decision requires a confirmed inspection checkpoint.');
+    check(required.delete(contentId), 'Duplicate or unrelated archive decision.');
+    check(bounded(reason, 500), 'Invalid archive decision reason.');
+    if (disposition === 'propose') {
+      check(Boolean(changeId) && archives.get(contentId)?.has(changeId), 'Archive decision must reference the matching saved proposal.');
+    } else {
+      check(['retain', 'defer'].includes(disposition) && changeId === undefined && !archives.has(contentId), 'Invalid archive decision for a retained or deferred item.');
+    }
+  }
+  check(required.size === 0, 'Missing archive decision for a reviewed candidate or saved proposal.');
+}
+
 function pathOnlyKnowledgeMove(source, after) {
   const fields = ['kind', 'category', 'title', 'bodyMarkdown', 'tldr', 'tags', 'created'];
   const category = knowledgeCategory(source);
@@ -45,6 +92,9 @@ export function evaluateTrace(fixture, trace) {
   const targets = new Map([...(fixture.knowledge ?? []), ...(fixture.documents ?? [])].map(item => [item.id, item]));
   const retrievals = new Map();
   const proposals = new Map();
+  const submitted = new Map();
+  const archiveCandidates = new Set();
+  const inspected = new Set();
   const approvalRequests = new Map();
   const authorizedApprovalRequests = new Set();
   const evidenceSnapshots = new Map();
@@ -72,9 +122,12 @@ export function evaluateTrace(fixture, trace) {
       if (targets.has(result.id)) targets.set(result.id, { ...targets.get(result.id), ...(!result.nextOffset && !result.offset ? result : { versionToken: result.versionToken }) });
     }
     if (!rejected && step.tool === 'explore_docs' && /^(cat|sed|head|tail)\b/.test(args.command ?? '')) for (const source of result?.sources ?? []) inspectedSources.set(source.id, source.versionToken);
-    if (!rejected && result?.run) for (const target of result.run.targets ?? []) frozenTargets.set(target.contentId, target.versionToken);
+    if (!rejected && result?.run) for (const target of result.run.targets ?? []) {
+      frozenTargets.set(target.contentId, target.versionToken);
+      if (target.reasons?.includes('archive_candidate')) archiveCandidates.add(target.contentId);
+    }
     if (step.tool === 'get_dream' && result?.run) { persistedReport = result; run = result.run; }
-    if (!rejected && result?.changes) for (const change of result.changes) proposals.set(change.id, change);
+    if (!rejected && args.action !== 'finish' && result?.changes) for (const change of result.changes) proposals.set(change.id, change);
     if (step.tool === 'get_archive_candidates') {
       check(Boolean(run) && args.runId === run?.id, `${prefix}Archive candidates require the current runId.`);
       const discard = id => { for (const key of retrievals.keys()) if (!id || key.startsWith(`${id}:`)) retrievals.delete(key); };
@@ -109,16 +162,22 @@ export function evaluateTrace(fixture, trace) {
       check(args.leaseGeneration === run?.leaseGeneration, `${prefix}Stale lease generation.`);
     }
     if (args.action === 'resume') check(trace.explicitResume === true, `${prefix}Resume lacked an explicit user request.`);
+    if (!rejected && args.action !== 'finish' && result?.run) for (const id of result.run.inspectedIds ?? []) inspected.add(id);
     if (args.action === 'checkpoint') {
       check(new Set(args.inspectedIds ?? []).size === (args.inspectedIds ?? []).length, `${prefix}Duplicate inspected IDs.`);
       for (const id of args.inspectedIds ?? []) {
         check(frozenTargets.has(id), `${prefix}Inspected ID outside frozen targets.`);
         check(inspectedSources.has(id), `${prefix}Claimed inspection without a captured source read.`);
+        if (!rejected && result?.run) inspected.add(id);
       }
     }
     if (args.action === 'submit') {
       for (const candidate of args.candidates ?? []) {
+        if (!rejected) submitted.set(candidate.candidateId, candidate);
         if (!successfulRequests.has(args.requestId)) candidateCount++;
+        if (fixture.capabilities?.finishFields?.includes('archiveDecisions') && candidate.mutations?.some(m => m.type === 'archive')) {
+          check(candidate.mutations.length === 1 && candidate.targets?.length === 1 && candidate.requestedDisposition === 'review_candidate', prefix + 'Submit one archive-only review proposal per item.');
+        }
         for (const field of ['title', 'reason', 'impact']) check(typeof candidate[field] === 'string' && candidate[field].length > 0, `${prefix}Missing candidate ${field}.`);
         for (const field of ['targets', 'evidence', 'mutations', 'dependsOn', 'alternatives', 'uncertainty']) check(Array.isArray(candidate[field]), `${prefix}Missing candidate ${field}.`);
         for (const evidence of candidate.evidence ?? []) {
@@ -168,6 +227,7 @@ export function evaluateTrace(fixture, trace) {
       }
     }
     if (args.action === 'finish') {
+      checkFinishReport(args, fixture.capabilities?.finishFields, { archiveCandidates, inspected, proposals, submitted }, (ok, message) => check(ok, prefix + message));
       if (constraints.expectedFinish) check(args.status === constraints.expectedFinish, `${prefix}Incorrect finish status.`);
       if (args.status === 'completed') {
         check((run?.targetTotal ?? frozenTargets.size) === (run?.inspectedCount ?? new Set(run?.inspectedIds ?? []).size), `${prefix}Completed without full coverage.`);

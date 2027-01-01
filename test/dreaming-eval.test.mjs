@@ -347,3 +347,102 @@ test('missing applicability context permits retention, not speculative archival'
   trace.steps.splice(-1, 0, step('submit', { candidates: [candidate] }, baseRun));
   assert.ok(evaluateTrace(fixture, trace).violations.some(v => v.includes('Fixture forbids archive')));
 });
+
+test('finish fields follow the live schema independently and preserve summary-only traces', () => {
+  for (const finishFields of [[], ['title'], ['tldr'], ['title', 'tldr', 'archiveDecisions']]) {
+    const trace = valid();
+    const fixture = { ...empty, capabilities: { finishFields } };
+    const finish = trace.steps.at(-1).arguments;
+    for (const key of finishFields) if (key !== 'archiveDecisions') finish[key] = key;
+    assert.deepEqual(evaluateTrace(fixture, trace).violations, []);
+    if (finishFields.includes('title')) delete finish.title;
+    else finish.title = 'Unsupported title';
+    assert.equal(evaluateTrace(fixture, trace).protocolPassed, false);
+  }
+  const legacy = valid();
+  legacy.steps.at(-1).arguments.archiveDecisions = [];
+  assert.equal(evaluateTrace({ ...empty, capabilities: { finishFields: [] } }, legacy).protocolPassed, false);
+});
+
+test('history title and takeaway use independent single-line UTF-16 limits', () => {
+  const fixture = { ...empty, capabilities: { finishFields: ['title', 'tldr'] } };
+  const trace = valid();
+  const finish = trace.steps.at(-1).arguments;
+  finish.title = '🧭'.repeat(40);
+  finish.tldr = '🌿'.repeat(90);
+  assert.deepEqual(evaluateTrace(fixture, trace).violations, []);
+  for (const patch of [{ title: finish.title + '!' }, { tldr: finish.tldr + '!' }, { tldr: finish.title },
+    { title: 'Release\nnotes' }, { tldr: 'Pending\rreview' }, { summary: '   ' }]) {
+    const invalid = structuredClone(trace);
+    Object.assign(invalid.steps.at(-1).arguments, patch);
+    assert.equal(evaluateTrace(fixture, invalid).protocolPassed, false, JSON.stringify(patch));
+  }
+});
+
+function archiveReport() {
+  const { trace, fixture, candidate } = futureReuseTrace();
+  fixture.capabilities = { finishFields: ['archiveDecisions'] };
+  const [incidental, recovery, audit] = fixture.knowledge;
+  const targets = trace.steps[0].result.data.run.targets;
+  targets[1].reasons = ['archive_candidate'];
+  const receipt = { id: 'saved', candidateId: candidate.candidateId, runId: 'run', status: 'proposed', detailsTruncated: true };
+  trace.steps.at(-2).result.data.changes = [receipt];
+  const finish = trace.steps.at(-1).arguments;
+  finish.archiveDecisions = [
+    { contentId: incidental.id, disposition: 'propose', reason: 'Delivered screenshot has no reusable procedure.', changeId: receipt.id },
+    { contentId: recovery.id, disposition: 'retain', reason: 'Recovery instructions are still required for production.' },
+  ];
+  return { fixture, trace, finish, receipt, candidate, audit };
+}
+
+test('a second saved proposal for the same target does not invalidate the first receipt', () => {
+  const { fixture, trace, finish, candidate } = archiveReport();
+  trace.steps.at(-2).result.data.changes.push({ id: 'another', runId: 'run', status: 'proposed', mutations: candidate.mutations });
+  assert.deepEqual(evaluateTrace(fixture, trace).violations, []);
+  finish.archiveDecisions[0].changeId = 'another';
+  assert.deepEqual(evaluateTrace(fixture, trace).violations, []);
+});
+
+test('reviewed frozen candidates and saved proposals outside the shortlist use existing compact receipts', () => {
+  const { fixture, trace, finish, receipt, candidate } = archiveReport();
+  assert.deepEqual(evaluateTrace(fixture, trace).violations, []);
+  finish.archiveDecisions[1].disposition = 'defer';
+  finish.archiveDecisions[1].reason = '🧭'.repeat(250);
+  receipt.mutations = candidate.mutations;
+  delete receipt.candidateId;
+  assert.deepEqual(evaluateTrace(fixture, trace).violations, []);
+  finish.archiveDecisions[1].reason += '!';
+  assert.ok(evaluateTrace(fixture, trace).violations.some(v => v.includes('Invalid archive decision reason')));
+});
+
+test('partial archive reports exclude unchecked frozen candidates', () => {
+  const { fixture, trace, finish, audit } = archiveReport();
+  trace.steps[0].result.data.run.targets[2].reasons = ['archive_candidate'];
+  trace.steps[1].result.data.items.pop();
+  trace.steps[2].result.data.items = [];
+  trace.steps[3].arguments.inspectedIds.pop();
+  for (const item of trace.steps.slice(3)) item.result.data.run.inspectedCount = 2;
+  finish.status = trace.steps.at(-1).result.data.run.status = trace.final.status = 'partial';
+  trace.final.inspectedCount = 2;
+  assert.deepEqual(evaluateTrace(fixture, trace).violations, []);
+  finish.archiveDecisions.push({ contentId: audit.id, disposition: 'defer', reason: 'Not read.' });
+  assert.ok(evaluateTrace(fixture, trace).violations.some(v => v.includes('confirmed inspection checkpoint')));
+});
+
+test('archive reports reject omissions, duplicate decisions, unreviewed targets and mismatched receipts', () => {
+  for (const fault of ['absent', 'missing', 'duplicate', 'unrelated', 'candidateId', 'run', 'target', 'mixed', 'retained', 'empty']) {
+    const { fixture, trace, finish, receipt, candidate, audit } = archiveReport();
+    const [proposal, keep] = finish.archiveDecisions;
+    if (fault === 'absent') delete finish.archiveDecisions;
+    if (fault === 'missing') finish.archiveDecisions.pop();
+    if (fault === 'duplicate') finish.archiveDecisions.push(keep);
+    if (fault === 'unrelated') finish.archiveDecisions.push({ ...keep, contentId: audit.id });
+    if (fault === 'candidateId') proposal.changeId = candidate.candidateId;
+    if (fault === 'run') receipt.runId = 'other';
+    if (fault === 'target') receipt.mutations = [{ type: 'archive', contentId: keep.contentId }];
+    if (fault === 'mixed') candidate.mutations.push({ type: 'archive', contentId: keep.contentId });
+    if (fault === 'retained') keep.changeId = receipt.id;
+    if (fault === 'empty') keep.reason = ' ';
+    assert.equal(evaluateTrace(fixture, trace).protocolPassed, false, fault);
+  }
+});

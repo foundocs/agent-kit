@@ -12,6 +12,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { httpFixture } from '../src/mcp/http-fixture'
 
 const setup = process.env.ARCHIVE_SETUP_PACKAGE!
+const setupVersion = JSON.parse(await readFile(join(setup, 'package.json'), 'utf8')).version
 const { install, updateSkills, updateInstallation, doctor, loadInstallation } = await import(pathToFileURL(join(setup, 'src/setup.mjs')).href)
 const baseline = process.env.ARCHIVE_BASELINE_PACKAGE!
 const baselineVersion = JSON.parse(await readFile(join(baseline, 'package.json'), 'utf8')).version
@@ -26,7 +27,6 @@ try {
     const account = await fixture.account(), root = join(directory, `${mode}-${client}`), storageDir = join(directory, `${mode}-${client}-private`)
     await mkdir(root); await writeFile(join(root, 'AGENTS.md'), '# Existing project instructions\n')
     if (client === 'claude') await writeFile(join(root, 'CLAUDE.md'), '# Existing Claude instructions\n')
-    const unified = mode === 'new-install'
     const attemptId = randomUUID()
     const issued = await account.ownerFetch(`/api/workspaces/${account.workspaceId}/setup-codes`, { attemptId, projectId: account.projectId, client })
     assert.equal(issued.status, 201)
@@ -52,13 +52,18 @@ try {
       assert.ok(!result.stdout.includes(account.key) && !result.stderr.includes(account.key))
     }
     const prefix = client === 'codex' ? '.agents' : '.claude'
-    for (const asset of ['SKILL.md', 'references/dreaming.md']) assert.equal(await readFile(join(root, prefix, 'skills/foundocs', asset), 'utf8'), await readFile(join(setup, 'skills/foundocs', asset), 'utf8'))
+    for (const asset of ['SKILL.md', 'references/dreaming.md', 'references/dream-archive.md']) {
+      const source = (await readFile(join(setup, 'skills/foundocs', asset), 'utf8')).replaceAll('{{CLI_VERSION}}', setupVersion)
+      assert.equal(await readFile(join(root, prefix, 'skills/foundocs', asset), 'utf8'), source)
+    }
     const sdk = new Client({ name: 'packed-archive-check', version: '1' })
     const transport = new StdioClientTransport({ command: process.execPath, args: [mode === 'existing-runtime-pin' ? pinnedCli : join(setup, 'src/cli.mjs'), 'mcp', '--project-id', account.projectId], cwd: root, env: { ...process.env, FOUNDOCS_SETUP_HOME: storageDir } as Record<string, string>, stderr: 'pipe' })
     let stderr = ''; transport.stderr?.on('data', chunk => { stderr += chunk })
     try {
       await sdk.connect(transport)
       const tools = (await sdk.listTools()).tools
+      // A pinned runtime can discover the current server's unified document tools.
+      const unified = mode === 'new-install' || !tools.some(tool => tool.name === 'move_knowledge')
       for (const name of ['set_content_status', unified ? 'move_docs' : 'move_knowledge', 'get_archive_candidates', 'approve_archive_proposal']) {
         const tool = tools.find(tool => tool.name === name)
         assert.ok(tool?.inputSchema && tool.outputSchema, `Missing dynamic schema for ${name}`)
@@ -82,7 +87,7 @@ try {
         assert.equal(memory.categoryTag, '배움')
         const index = await call('get_project_context', { view: 'index' })
         const shared = await call('create_doc', { ...shape('shared-lesson', true), ...fields, title: 'Shared lesson', scope: 'shared', approval: { kind: 'user_request', text: 'Create this isolated Shared fixture.' }, expectedGlobalVersionToken: index.global.versionToken, requestId: randomUUID() })
-        const sharedRead = await call('get_doc', { path: 'shared/docs/knowledge/learnings/shared-lesson.md' })
+        const sharedRead = await call('get_doc', { scope: 'shared', path: 'shared/docs/knowledge/learnings/shared-lesson.md' })
         assert.equal(sharedRead.id, shared.id)
         assert.equal(sharedRead.categoryTag, '배움')
         const move = { items: [ref(memory)], directory: 'docs/knowledge/decisions', reason: 'Reclassify fixture', requestId: randomUUID() }
@@ -113,12 +118,13 @@ try {
       const restored = await call('set_content_status', { items: [ref(edited), ref(archived.items[1])], memoryStatus: 'active', reason: 'Restore latest fixture content', requestId: randomUUID() })
       assert.ok(restored.items.every((i: any) => i.memoryStatus === 'active'))
       assert.equal((await call('get_doc', { id: doc.id })).bodyMarkdown, 'Latest archived revision remains authoritative.')
-      if (!unified) {
-        const moved = await call('move_knowledge', { items: [ref(restored.items[1])], directory: 'knowledge/learnings/history', reason: 'Legacy relocation', requestId: randomUUID() })
+      if (mode === 'existing-runtime-pin') {
+        const moved = await call(unified ? 'move_docs' : 'move_knowledge', { items: [ref(restored.items[1])], directory: (unified ? 'docs/' : '') + 'knowledge/learnings/history', reason: 'Legacy relocation', requestId: randomUUID() })
         const previous = await call('get_doc', { path: memory.path })
-        assert.equal(previous.path, 'knowledge/learnings/history/knowledge.md')
-        const legacy = await call('set_knowledge_status', { ...ref(moved.items[0]), memoryStatus: 'archived', reason: 'Legacy compatibility', requestId: randomUUID() })
-        assert.equal(legacy.memoryStatus, 'archived')
+        assert.equal(previous.path, (unified ? 'docs/' : '') + 'knowledge/learnings/history/knowledge.md')
+        const item = ref(moved.items[0])
+        const archived = await call(unified ? 'set_content_status' : 'set_knowledge_status', { ...(unified ? { items: [item] } : item), memoryStatus: 'archived', reason: 'Legacy compatibility', requestId: randomUUID() })
+        assert.equal((unified ? archived.items[0] : archived).memoryStatus, 'archived')
       }
       const mixed = await create('atomic-peer')
       assert.equal((await invoke('set_content_status', { items: [ref(doc), ref(mixed)], memoryStatus: 'archived', reason: 'Stale atomic fixture', requestId: randomUUID() })).error.code, 'VERSION_CONFLICT')
@@ -176,23 +182,40 @@ try {
       assert.equal((await call('get_doc', { id: target.id })).memoryStatus, 'active')
       const bypass = await invoke('set_content_status', { items: [ref(current)], memoryStatus: 'archived', reason: 'Forbidden Dreaming bypass fixture', requestId: randomUUID() })
       assert.equal(bypass.error.code, 'DREAMING_WRITE_REQUIRED')
-      await call('dream_memory', { action: 'finish', requestId: randomUUID(), runId: run.id, leaseGeneration: run.leaseGeneration, status: 'partial', summary: 'Archive integration checked; no real human approval was supplied. Review remains pending.' })
-      assert.equal((await call('get_dream', { runId: run.id })).run.pendingReviewCount, 2)
+      const finishFields = tools.find(t => t.name === 'dream_memory')!.inputSchema.properties ?? {}
+      const scope = { runId: run.id, leaseGeneration: run.leaseGeneration }
+      if ('archiveDecisions' in finishFields) {
+        await call('dream_memory', { ...scope, action: 'checkpoint', requestId: randomUUID(), inspectedIds: [target.id, incidental.id],
+          stages: [{ stage: 6, status: 'deferred', reason: 'Reviewed the preview and screenshot notes. Other targets remain unchecked.' }] })
+      }
+      const report = {
+        ...('title' in finishFields && { title: 'Retired preview and one-time screenshot notes' }),
+        ...('tldr' in finishFields && { tldr: 'Historical notes remain active while the owner considers excluding them from default retrieval.' }),
+        ...('archiveDecisions' in finishFields && { archiveDecisions: [
+          { contentId: target.id, disposition: 'propose', reason: 'The preview ended. Direct links preserve historical recovery.', changeId: change.id },
+          { contentId: incidental.id, disposition: 'propose', reason: 'The screenshot has been delivered and the arrangement has no lasting use.', changeId: lowReuseChange.id },
+        ] }),
+        summary: 'The historical notes remain active.\n\n## Pending review\n- Decide whether to archive the preview and screenshot notes.\n\n## Remaining work\n- Review the other selected documents.',
+      }
+      await call('dream_memory', { ...scope, action: 'finish', requestId: randomUUID(), status: 'partial', ...report })
+      const saved = (await call('get_dream', { runId: run.id })).run
+      assert.equal(saved.pendingReviewCount, 2)
+      assert.partialDeepStrictEqual(saved, report)
       // Invalid arguments and a forbidden project still pass through SDK/bridge safely.
       const invalid = await invoke('set_content_status', { ...args, items: [], requestId: randomUUID() })
       assert.equal(invalid.ok, false)
       assert.ok(!JSON.stringify(invalid).includes(account.key))
       assert.ok(!stderr.includes(account.key) && !stderr.includes(code))
-      console.log(JSON.stringify({ client, mode, tarballRuntime: 'PASS', dynamicSchemas: 'PASS', archiveRestoreUndo: 'PASS', tree: unified ? 'unified' : 'legacy', pathAndTagContract: 'PASS', atomicConflict: 'PASS', evaluatedCandidateAndPendingReview: 'PASS', lowFutureReuseWithoutRatings: 'PASS', automaticArchive: false, modelQualityVerified: false }))
+      console.log(JSON.stringify({ client, mode, tarballRuntime: 'PASS', dynamicSchemas: 'PASS', archiveRestoreUndo: 'PASS', tree: unified ? 'unified' : 'legacy', pathAndTagContract: 'PASS', atomicConflict: 'PASS', evaluatedCandidateAndPendingReview: 'PASS', lowFutureReuseWithoutRatings: 'PASS', verifiedFinishFields: Object.keys(report), automaticArchive: false, modelQualityVerified: false }))
     } finally { await sdk.close() }
-    if (!unified) {
+    if (mode === 'existing-runtime-pin') {
       const result = await updateInstallation(root, options)
       assert.equal(result.runtime.status, 'runtime_upgraded')
       assert.equal(result.credentialRetained, true)
-      assert.ok((await readFile(configPath, 'utf8')).includes(`@foundocs/foundocs-setup@${result.runtime.version}`))
+      assert.ok((await readFile(configPath, 'utf8')).includes(`foundocs@${result.runtime.version}`))
       const agents = await readFile(join(root, 'AGENTS.md'), 'utf8')
       assert.ok(agents.startsWith('# Existing project instructions\n'))
-      assert.ok(agents.includes('docs/knowledge/'))
+      assert.ok(agents.includes('foundocs.json') && agents.includes('skills/foundocs/SKILL.md'))
       if (client === 'claude') assert.ok((await readFile(join(root, 'CLAUDE.md'), 'utf8')).startsWith('# Existing Claude instructions\n'))
       const current = new Client({ name: 'updated-install-check', version: '1' })
       try {
