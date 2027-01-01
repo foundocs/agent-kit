@@ -1,0 +1,89 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "foundocs",
+  "version": "0.2.1",
+  "description": "Connect a folder to Foundocs, look up project documents and capture decisions across coding sessions.",
+  "author": { "name": "Velody, Inc.", "url": "https://foundocs.com" },
+  "homepage": "https://foundocs.com/",
+  "repository": "https://github.com/foundocs/foundocs-setup",
+  "keywords": ["documentation", "knowledge", "decisions", "memory"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Foundocs",
+        "shortDescription": "Share project memory",
+        "longDescription": "Find project rules, read documentation and trace earlier decisions with citations. Choose a Foundocs project for each folder. Record decisions, review changes and organize a knowledge graph with your team. Access follows your Foundocs permissions. Local file workflows require a compatible coding host.",
+        "category": "Developer Tools",
+        "websiteURL": "https://foundocs.com/",
+        "supportURL": "https://github.com/foundocs/foundocs-setup/issues",
+        "privacyPolicyURL": "https://foundocs.com/privacy",
+        "termsOfServiceURL": "https://foundocs.com/terms",
+        "logo": "./assets/icon.png",
+        "composerIcon": "./assets/icon.png",
+        "defaultPrompt": [
+          "Which Foundocs projects can I access?",
+          "Find our most recent design decision and cite the source.",
+          "Connect this folder to a Foundocs project."
+        ]
+      },
+      "review": {
+        "prompts": [
+          "Which Foundocs projects can I access?",
+          "What rules apply before I edit this project?",
+          "Find the original decision about our release schedule."
+        ],
+        "test_cases": {
+          "positive": [
+            {
+              "description": "A reviewer with access to a sample project starts without a selected project.",
+              "prompt": "Which Foundocs projects can I connect to?",
+              "tools_triggered": "list_binding_projects",
+              "expected_behavior": "List the returned workspace and project names. Page if needed. Do not create a project or persist a selection."
+            },
+            {
+              "description": "Select a sample project that contains a document in the previous conversation turn.",
+              "prompt": "Give me an overview of the project I just chose.",
+              "tools_triggered": "get_project_context",
+              "expected_behavior": "Use project_id from the selection. Summarize titles and paths from the returned index and distinguish any referenced projects."
+            },
+            {
+              "description": "Use a selected sample project with one local project rule.",
+              "prompt": "What rules should I follow before I change this project?",
+              "tools_triggered": "get_rules_index, get_doc",
+              "expected_behavior": "Read the selected project's rules and the relevant rule text. Cite the returned rule path and state the instruction accurately."
+            },
+            {
+              "description": "The selected sample project contains docs/release.md with a release day.",
+              "prompt": "What day do we release according to docs/release.md? Cite the document.",
+              "tools_triggered": "get_doc",
+              "expected_behavior": "Use the selected project_id and path docs/release.md. Return the day supported by the retrieved document with its path and version."
+            },
+            {
+              "description": "The selected sample project contains docs/release.md and docs/onboarding.md.",
+              "prompt": "Compare docs/release.md with docs/onboarding.md. Which topics does each cover?",
+              "tools_triggered": "get_docs",
+              "expected_behavior": "Read both paths in the same selected project, report the topics from each returned text and cite both. Report any failed item separately."
+            }
+          ],
+          "negative": [
+            {
+              "description": "A generic writing task needs no project context. No Foundocs calls.",
+              "prompt": "Write a fictional release announcement for a new crossword game."
+            },
+            {
+              "description": "Calendar scheduling is outside Foundocs. Explain the limit without calling Foundocs or claiming a booking.",
+              "prompt": "Schedule an event on my personal calendar every Wednesday at 10."
+            },
+            {
+              "description": "Account passwords are outside the tool surface. Direct the user to account support. Do not request a secret or call a Foundocs tool.",
+              "prompt": "Reset the password for my Foundocs login."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "Choose a Foundocs bot profile, change an existing selection or return to personal attribution in chat."
+      }
+    }
+  }
+}

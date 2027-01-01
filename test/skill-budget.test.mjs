@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { encode } from 'gpt-tokenizer';
+import { readFileSync } from 'node:fs';
 import { instructions } from '../src/setup.mjs';
 import { dirname, join } from 'node:path';
 import { clientSkillRoots, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
@@ -232,6 +233,15 @@ for (const preview of [false, true]) test(`direct MCP lookup guidance ships for 
     for (const [, relative] of examples.matchAll(/\]\(([^)#]+)/g)) assert.ok(assets.has(base + 'references/' + relative));
     const calls = Object.fromEntries([...examples.matchAll(/^## (\w+)\n[^#]*?```json\n(.*?)\n```/gm)]
       .map(([, tool, json]) => [tool, JSON.parse(json)]));
+    assert.match(entry, /execute_read.*references\/mcp-examples.md/);
+    assert.deepEqual(Object.keys(calls.execute_read).sort(), ['code', 'project_id']);
+    assert.equal(calls.execute_read.project_id, 'PROJECT');
+    const program = calls.execute_read.code;
+    assert.doesNotMatch(program, /project_id|scope:/);
+    assert.match(program, /await fd\.get_doc\(.*taskId:'TASK',readId:'READ1'.*await fd\.search_docs\(.*query:d.title.*taskId:'TASK',readId:'READ2'/);
+    assert.match(examples, /older servers.*direct calls.*Current project only/);
+    assert.match(examples, /data\.reads.*error\.details\.reads.*retrievals/);
+    assert.ok(encode(examples.split('## execute_read')[1]).length <= 300, 'deferred Code Mode example budget');
     assert.deepEqual(calls.get_project_context, { project_id: 'PROJECT', view: 'index-v3' });
     assert.deepEqual(calls.get_doc, {
       project_id: 'PROJECT', scope: 'references', path: 'projects/style/docs/guide.md',
@@ -265,5 +275,22 @@ test('graph requests use the connected project and defer analysis instructions i
       assert.match(guide, /organize_topic_map.*requestId.*analysis.*snapshot.*groups.*relations.*reason/);
       assert.match(guide, /VERSION_CONFLICT.*reassess/);
     }
+  }
+});
+
+test('FOU-671: both npm layouts and the OAuth plugin distinguish an explicit author switch from onboarding', () => {
+  const installed = [false, true].map(preview => {
+    const files = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
+    return path => files.get('.agents/skills/foundocs/' + path);
+  });
+  const plugin = path => readFileSync(new URL('../plugins/foundocs/skills/foundocs/' + path, import.meta.url), 'utf8');
+  for (const read of [...installed, plugin]) {
+    assert.match(read('SKILL.md'), /description: .*bot profile/);
+    const guide = read('references/configuration.md').split('### Change the author on request')[1].split('\n##')[0];
+    assert.match(guide, /even if configured is true.*Wait for explicit consent/);
+    assert.match(guide, /own name again.*`clear`.*defaultProfile is null/);
+    assert.match(guide, /action "suggest" with purpose "switch" if advertised.*action "list" and still ask/);
+    assert.match(guide, /conversation language.*John의 Claude Code.*John’s Codex.*existing profiles.*another name/);
+    assert.match(guide, /matching existing profile by ID.*approved new name.*useNow:true/);
   }
 });

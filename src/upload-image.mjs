@@ -18,8 +18,9 @@ export const localSceneTool = {
   description: 'Upload a .excalidraw scene inside the bound project (up to 4 MiB) and get its Markdown image reference. The original JSON is readable by project readers and when referenced by a current public document.',
 };
 
-export async function uploadLocalImage({ root, args, endpoint, credential, send = fetch, scene = false }) {
-  const error = message => ({ isError: true, content: [{ type: 'text', text: message }] });
+const error = message => ({ isError: true, content: [{ type: 'text', text: message }] });
+
+export async function readLocalImage({ root, args, scene = false }) {
   if (!root || typeof args.filePath !== 'string' || !args.filePath || (args.alt !== undefined && (typeof args.alt !== 'string' || args.alt.length > 200 || /[\r\n]/.test(args.alt)))) return error('Supply a project image path and optional one-line alt text.');
   let bytes;
   try {
@@ -43,7 +44,14 @@ export async function uploadLocalImage({ root, args, endpoint, credential, send 
       if (used !== stat.size) return error('File changed during upload. Retry with the finished image.');
       bytes = buffer.subarray(0, used);
     } finally { await file.close(); }
+    return { bytes, extension: path.split('.').at(-1).toLowerCase() };
   } catch { return error('Cannot read the selected project image.'); }
+}
+
+export async function uploadLocalImage({ root, args, endpoint, credential, send = fetch, scene = false }) {
+  const data = await readLocalImage({ root, args, scene });
+  if (data.isError) return data;
+  const { bytes } = data;
   const target = new URL('/api/projects/' + encodeURIComponent(args.project_id) + (scene ? '/scenes' : '/images'), endpoint);
   if (args.alt) target.searchParams.set('alt', args.alt);
   const response = await send(target, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25000),

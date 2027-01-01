@@ -1,0 +1,12 @@
+{
+  "name": "foundocs",
+  "description": "Foundocs project documentation, rules and memory for Claude Code.",
+  "owner": { "name": "Velody, Inc." },
+  "plugins": [
+    {
+      "name": "foundocs",
+      "source": "./plugins/foundocs",
+      "description": "Connect a folder to Foundocs, look up project documents and capture decisions across coding sessions."
+    }
+  ]
+}

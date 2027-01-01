@@ -1,0 +1,12 @@
+{
+  "name": "foundocs",
+  "interface": { "displayName": "Foundocs" },
+  "plugins": [
+    {
+      "name": "foundocs",
+      "source": { "source": "local", "path": "./plugins/foundocs" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
+      "category": "Developer Tools"
+    }
+  ]
+}

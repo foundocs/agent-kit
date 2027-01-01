@@ -1,6 +1,6 @@
 # Resolve missing evidence
 
-Keep pinned question. Check excerpts despite weak rank. Batch gaps once: two focused searches or adjacent sed/get_docs (600 chars/side, versionToken for nonzero offsets). Weak keyword miss: retry --standard once with same question/root/client. Never retry denials. Try semantic_search_docs if enabled and unused. Cite path@version or lines.
+Keep pinned question. Check excerpts despite weak rank. Batch gaps once: two focused searches or adjacent sed/get_docs (600 chars/side, versionToken for nonzero offsets). Weak keyword miss: retry --standard once with same question/root/client. Never retry denials. Try semantic_search_docs if enabled and unused. Cite path@version or lines. :summary=metadata.
 
 explore_docs: `evidence "QUESTION" /docs` or a subfolder. For gaps pick up to four literals: `evidence --terms /docs "TERM 1" "TERM 2"`. Resolve ties via bounded sed. Older servers use rg and sed. State gaps beyond shortlists.
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "foundocs": {
+      "type": "http",
+      "url": "https://api.foundocs.com/mcp"
+    }
+  }
+}
