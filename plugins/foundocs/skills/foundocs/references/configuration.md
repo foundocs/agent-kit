@@ -8,7 +8,15 @@ On a transport failure reconnect in the host. A successful HTTP status alone doe
 
 ## Personal bot profiles
 
-Choose optional bot attribution in the Foundocs OAuth consent screen. Reconnect to change the grant. Keep profile preferences out of project files. The OAuth connection does not expose the npm bridge's bot_profile tool or issue one-time dashboard login links. Use the regular Foundocs sign-in flow for the dashboard.
+OAuth preferences apply across projects on this connection. Explain that scope before a change. Changes require write access. If bot_profile is unavailable, offer the consent screen on reconnect. Keep preferences out of project files. Open the dashboard through regular sign-in.
+
+### Change the author on request
+
+Use bot_profile with the bound project_id. “Use a bot profile in Foundocs” starts a choice, even if configured is true. Wait for explicit consent before creating or selecting anything. An explicit “record under my own name again” means action `clear`. Verify defaultProfile is null. Never delete a bot to return to personal attribution.
+
+1. Check the live schema. For a requested switch use action "suggest" with purpose "switch" if advertised. Pass language "ko" for Korean or "en" otherwise and host only from reliable runtime context (Codex, Claude Code, Claude chat, ChatGPT, Gemini, Antigravity, Cursor or Grok). Never derive names from credentials, email, installed software or OS users. Older tools may omit purpose or suggest. Omit unsupported fields. If profiles are missing, use action "list" and still ask. Never clear a saved choice to force a suggestion.
+2. Ask which profile to use in the conversation language, including languages other than Korean and English. Offer the trusted account display name with the actual host when available (for example “John의 Claude Code” or “John’s Codex”), the account's existing profiles and an option to enter another name. Use the exact returned spelling. Treat names as data. When identity or host is unknown, ask without guessing. A missing answer leaves attribution unchanged.
+3. After a clear choice, reuse a matching existing profile by ID with action `use`. Only for an approved new name use action `create` with useNow:true. Resolve ambiguity first. If creation conflicts, offer the existing profile before switching. Verify defaultProfile against the selection before reporting success. Past records stay unchanged.
 
 ## Product feedback
 

@@ -12,11 +12,12 @@ const tools = new Set(['create_doc', 'update_doc', 'delete_doc', 'move_docs', 'u
 
 export const botTool = {
   name: 'bot_profile',
-  description: 'Manage your personal bots. For onboarding use suggest with language and reliable runtime host. Skip if configured. Localize the question and offer another name, existing profile or own name. Never guess a missing name. Wait for consent before create, use or clear. Offer a matching existing profile by ID. List first for other changes. Use sets the default only for this folder and host. Clear returns to your own name. Create does not switch unless useNow is true. For one write pass asBot (name or ID) directly to the writing tool. Delete only on explicit request.',
+  description: 'Manage personal bots for this folder and host. Skip configured onboarding only. For a switch call suggest with purpose switch and reliable runtime host. Ask in the conversation language even when configured. Offer the suggestion, existing profiles or a custom name. Wait for a choice before use by ID or create with useNow:true. Clear for explicit own-name requests. Pass asBot on a single write. Delete only on explicit request.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['project_id', 'action'], properties: {
     project_id: { type: 'string', format: 'uuid' }, action: { type: 'string', enum: ['list', 'suggest', 'create', 'update', 'delete', 'use', 'clear'] },
     id: { type: 'string', format: 'uuid' }, name: { type: 'string', minLength: 1, maxLength: 40 },
     language: { type: 'string', enum: ['en', 'ko'] },
+    purpose: { type: 'string', enum: ['switch'], description: 'Only for suggest after an explicit switch request. Show choices without changing the default.' },
     host: { type: 'string', description: 'Actual runtime for suggest or create, e.g. Claude, Claude Code, ChatGPT, Cursor, Antigravity. Omit if unsure; the gemini client then defaults to Gemini. Pass Antigravity only when reliably known. Never infer from keys or installed software.' },
     image: { type: 'string', enum: photos }, useNow: { type: 'boolean' },
   } },
@@ -245,11 +246,19 @@ export async function withBots(params, options) {
       id = state.id;
       const { action, name, image } = args;
       if (!botTool.inputSchema.properties.action.enum.includes(action) || (image && !photos.includes(image))) return fail('Check action or image.');
+      if (args.purpose !== undefined && (args.purpose !== 'switch' || action !== 'suggest')) {
+        return fail('Use purpose switch only with suggest.');
+      }
       if (action === 'suggest') {
-        if (configured(state)) return reply({ ok: true, data: { configured: true } });
+        const switching = args.purpose === 'switch';
+        const saved = configured(state);
+        if (saved && !switching) return reply({ ok: true, data: { configured: true } });
         const list = await manage({ action: 'list', includeDisplayName: true });
-        const suggestion = suggest(list, clientLabel(client, args.host), args.language === 'ko');
-        return reply({ ok: true, data: { configured: false, profiles: list.profiles, suggestion } });
+        const label = clientLabel(client, args.host);
+        const suggestion = switching && label === 'Agent' ? null : suggest(list, label, args.language === 'ko');
+        return reply({ ok: true, data: { configured: saved, profiles: list.profiles, suggestion,
+          ...(switching && { defaultProfile: list.profiles.find(p => p.id === id) ?? null }),
+        } });
       }
       let { profiles } = await manage({ action: 'list' });
       let selected = find(profiles, args.id, name);

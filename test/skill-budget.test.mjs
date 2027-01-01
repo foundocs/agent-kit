@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { encode } from 'gpt-tokenizer';
+import { readFileSync } from 'node:fs';
 import { instructions } from '../src/setup.mjs';
 import { dirname, join } from 'node:path';
 import { clientSkillRoots, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
@@ -274,5 +275,22 @@ test('graph requests use the connected project and defer analysis instructions i
       assert.match(guide, /organize_topic_map.*requestId.*analysis.*snapshot.*groups.*relations.*reason/);
       assert.match(guide, /VERSION_CONFLICT.*reassess/);
     }
+  }
+});
+
+test('FOU-671: both npm layouts and the OAuth plugin distinguish an explicit author switch from onboarding', () => {
+  const installed = [false, true].map(preview => {
+    const files = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
+    return path => files.get('.agents/skills/foundocs/' + path);
+  });
+  const plugin = path => readFileSync(new URL('../plugins/foundocs/skills/foundocs/' + path, import.meta.url), 'utf8');
+  for (const read of [...installed, plugin]) {
+    assert.match(read('SKILL.md'), /description: .*bot profile/);
+    const guide = read('references/configuration.md').split('### Change the author on request')[1].split('\n##')[0];
+    assert.match(guide, /even if configured is true.*Wait for explicit consent/);
+    assert.match(guide, /own name again.*`clear`.*defaultProfile is null/);
+    assert.match(guide, /action "suggest" with purpose "switch" if advertised.*action "list" and still ask/);
+    assert.match(guide, /conversation language.*John의 Claude Code.*John’s Codex.*existing profiles.*another name/);
+    assert.match(guide, /matching existing profile by ID.*approved new name.*useNow:true/);
   }
 });

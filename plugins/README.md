@@ -22,7 +22,7 @@ OAuth covers project discovery, selection, document and knowledge operations, hi
 
 The optional [local helpers](foundocs/skills/foundocs/references/local-helpers.md) require Node.js 22.19+ and a shell with private stdin. They can prepare import selections and episode arguments, read expressly authorized local conversation history for Dreaming, and upload local images or Excalidraw scenes with a single-use ticket. They use no npm dependencies at runtime. Import review is in chat. Images are public to anyone with the URL. The host should confirm this before upload.
 
-The npm installer retains its managed installation, update, CLI search, local browser import and diagnostic commands. OAuth chooses bot attribution at consent. Open the dashboard via normal sign-in. Marketplace users update through their host. Standalone skill installation uses the pinned `get_skills` manifest only on explicit request. Do not overwrite local skill directories or the host cache.
+The npm installer retains its managed installation, update, CLI search, local browser import and diagnostic commands. For OAuth, ask “Use a bot profile in Foundocs” to see your options. Pick an existing profile or choose a name for a new one. Ask “Record under my own name again” to clear it. This choice applies across projects on the same connection. On older servers choose a profile at consent. Open the dashboard via normal sign-in. Marketplace users update through their host. Standalone skill installation uses the pinned `get_skills` manifest only on explicit request. Do not overwrite local skill directories or the host cache.
 
 ## Troubleshooting
 

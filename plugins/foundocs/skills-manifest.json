@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "files": [
     {
       "path": "skills/foundocs-capture-episode/SKILL.md",
@@ -38,8 +38,8 @@
     },
     {
       "path": "skills/foundocs/SKILL.md",
-      "sha256": "41310379b7e2efc61c884a48e03560446f5baf8803f19ee0b371eadeaf1a0254",
-      "bytes": 2934
+      "sha256": "5f438eb5b922587464f11d4abd8f291e1144c78489b2cda6043907c1d36a9c08",
+      "bytes": 3143
     },
     {
       "path": "skills/foundocs/references/attachments.md",
@@ -53,8 +53,8 @@
     },
     {
       "path": "skills/foundocs/references/configuration.md",
-      "sha256": "6f2257e8978ce9317346ee490d7863ab4a3bda25b904813d94b7337fdf18d2e8",
-      "bytes": 2687
+      "sha256": "00674a69241e73a230bb8e8bb4ccd9fb20465a098209616cafead5d6e84cec1d",
+      "bytes": 4379
     },
     {
       "path": "skills/foundocs/references/document-operations.md",

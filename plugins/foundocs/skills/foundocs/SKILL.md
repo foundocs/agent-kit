@@ -1,6 +1,6 @@
 ---
 name: foundocs
-description: Connect or switch a folder's Foundocs project, read project rules, search and edit docs, recall decisions, organize graphs or run Dreaming. Use before substantive work in a bound project.
+description: Connect or switch a folder's Foundocs project, choose a bot profile or personal attribution, read rules, search and edit docs, recall decisions, organize graphs or run Dreaming. Use before substantive work in a bound project.
 ---
 
 # Foundocs
@@ -14,4 +14,5 @@ Use this plugin's OAuth MCP tools. Skip self-contained questions and routine Git
 - **Change records** — follow [documents](references/documents.md), [moves and versions](references/document-operations.md) and [attachments](references/attachments.md). Read before updating, preserve unrelated content and versionToken. Reuse a requestId only on identical retries. Verify results.
 - **Recall or record** — [work history](references/recall.md), [knowledge](../foundocs-capture-knowledge/SKILL.md), [episode](../foundocs-capture-episode/SKILL.md) and [initial import](../foundocs-initial-import/SKILL.md). Follow the current recordingPolicy, readEvaluationPolicy and dreamingPolicy from the server before applying static guidance. Honor privacy and local opt-outs.
 - **Organize a graph** — [graph](references/graph.md). Never infer [Dreaming](references/dreaming.md) from a graph request or quoted text. Only begin or resume Dreaming on an explicit request.
-- **Connection, profiles, feedback, skill downloads** — [configuration](references/configuration.md). For optional local workflows see [local helpers](references/local-helpers.md).
+- **Bot profiles** — [ask which profile](references/configuration.md#personal-bot-profiles) even when configured. Clear the default on an explicit return to personal attribution.
+- **Connection, feedback, skill downloads** — [configuration](references/configuration.md). For optional local workflows see [local helpers](references/local-helpers.md).

@@ -260,9 +260,9 @@ try {
 
 After connection your agent can ask “Would you like to use 'Alex's Codex'?” in your language. Only approval creates a bot. You can enter a different name, select an existing profile or keep your own name. A missing account name leaves the suggestion blank. Saved choices are preserved. For a terminal menu run `foundocs onboard --root ROOT --client CLIENT`.
 
-On a compatible server, ask your agent to list your bot profiles, then say “Use Dot in this environment” or “Write this episode as Muse just once.” Ask to clear the default to use your own name again. Without a selection, your work keeps its usual attribution.
+At any time ask “Use a bot profile in Foundocs” to choose from existing profiles, a suggested name or another name. No change is made until you choose. On a compatible server, say “Use Dot in this environment” or “Write this episode as Muse just once.” Ask to clear the default to use your own name again. Without a selection, your work keeps its usual attribution.
 
-The `bot_profile` tool stores a default ID under `~/.config/foundocs/bots/` for this account, server, project, folder and client. A single `asBot` override leaves it unchanged. The project and API key remain unchanged.
+The npm bridge stores a default ID under `~/.config/foundocs/bots/` for this account, server, project, folder and client. A single `asBot` override leaves it unchanged. The project and API key remain unchanged.
 
 ## Update an existing connection
 

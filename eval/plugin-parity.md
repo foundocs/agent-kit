@@ -11,6 +11,7 @@ Use the Codex or Claude Code plugin when you want the host to handle OAuth and d
 | Local conversation review | CLI history reader and delegated analysis | The same history reader with a separate private progress directory. Requires permission, local Node and native delegation. Without them, report incomplete coverage and continue with stored documents. |
 | Initial import | Local selection UI and CLI writer | Review in chat, select exact drafts, then write through MCP. The local helper validates the same drafts and computes stable write IDs. |
 | Local image or scene up to 4 MiB | Bridge reads the selected file | One-use ticket, private stdin and the local helper. Without these, only the ordinary MCP upload tools and their smaller limits are available. |
+| Bot profile | Choose a default per account, project, folder and host. A switch is separate from first-use onboarding. | Start with your own name, select an existing profile or create one at consent. Use `bot_profile` to switch later on this connection. |
 | Concise reads | CLI `--compact` and `--known-rules` | OAuth `read_compact` with optional session-bound rule stamps |
 | Code Mode | `execute_read` over the bridge or `call --name execute_read` | The same read-only tool and project boundary |
 | CLI-only features | Diagnostics, migration, rollback and legacy checkpoint replay | Keep the CLI for these commands. OAuth clients cannot issue unrestricted dashboard login links. |
@@ -54,15 +55,15 @@ Sample with npm 0.7.42 and plugin 0.2.0. The full column counts the SDK's serial
 | --- | ---: | ---: | ---: | ---: | ---: |
 | npm managed bridge | 53 | 77,803 | 34,011 | 869 | 83 |
 | API key, direct | 50 | 78,919 | 35,181 | 900 | 637 |
-| OAuth plugin | 54 | 76,849 | 33,123 | 838 | 153 |
-| ChatGPT-specific OAuth projection | 54 | 13,507 | 10,483 | 288 | 153 |
+| OAuth plugin | 55 | 77,334 | 33,574 | 838 | 153 |
+| ChatGPT-specific OAuth projection | 55 | 13,779 | 10,684 | 288 | 153 |
 
-The bridge shortens some descriptions and includes local tools. The plugin has its own tool mix. In this sample npm saves initialization instructions but its input catalog is about 3% larger than the plugin's. The ChatGPT projection is client-specific. Its size cannot be assumed for Claude Code or Codex.
+The bridge shortens some descriptions and includes local tools. The plugin has its own tool mix. In this sample npm saves initialization instructions but its input catalog is about 1% larger than the plugin's. The ChatGPT projection is client-specific. Its size cannot be assumed for Claude Code or Codex.
 
-The four skill headers measured 161 tokens for the npm installation and 173 for the plugin. Reading the main skill measured 575 and 613 respectively. For host estimates use `node check-plugin-hosts.mjs` when both hosts are installed.
+The four skill headers measured 162 tokens for the npm installation and 180 for the plugin. Reading the main skill measured 579 and 655 respectively. For host estimates use `node check-plugin-hosts.mjs` when both hosts are installed.
 
 ### Skills and repeated work
 
-For a 31-file build, returning the entire plugin skill tree as an inline JSON response cost about 39,000 tokens. Returning the URL and digest of the pinned manifest cost about 100. Asking for all individual file URLs, sizes and digests cost about 3,600. An unchanged version cost 14. Bundled skills need zero update calls for ordinary use. File downloads bypass the model context. The script reports whether the server pin matches the current manifest. Otherwise it uses a commit-shaped fixture. Hashes and source changes affect these numbers.
+For a 31-file build, returning the entire plugin skill tree as an inline JSON response cost about 40,000 tokens. Returning the URL and digest of the pinned manifest cost about 100. Asking for all individual file URLs, sizes and digests cost about 3,600. An unchanged version cost 14. Bundled skills need zero update calls for ordinary use. File downloads bypass the model context. The script reports whether the server pin matches the current manifest. Otherwise it uses a commit-shaped fixture. Hashes and source changes affect these numbers.
 
 The 12-rule fixture costs 396 tokens per raw result. The npm CLI compact renderer produces 314 on first use and 12 with a matching stamp in the same session. That saving requires the compact CLI path and unchanged rules. Calling the same MCP tool through an npm bridge alone does not opt into that renderer. Either host can also reuse already visible, current context at zero additional retrieval cost. These figures exclude the request and any host framing.

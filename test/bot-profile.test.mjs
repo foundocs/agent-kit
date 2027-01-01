@@ -147,6 +147,45 @@ test('explicit management keeps the default on update and clears it on deletion'
 
 const botCall = async (f, args) => (await f.run(args, 'bot_profile')).structuredContent;
 
+test('FOU-671: explicitly switching after onboarding offers the existing account profiles without replacing a saved author', async t => {
+  const f = await botFixture(t, ['Muse', 'Alex의 Claude Code']);
+  const [current, match] = f.profiles;
+  await botCall(f, { action: 'use', id: current.id });
+  const before = await f.state();
+  f.commands.length = 0;
+  assert.deepEqual((await botCall(f, { action: 'suggest' })).data, { configured: true });
+  const result = await botCall(f, { action: 'suggest', purpose: 'switch', language: 'ko', host: 'Claude Code' });
+  assert.deepEqual(result.data.profiles, [current, match]);
+  assert.equal(result.data.configured, true);
+  assert.deepEqual(result.data.defaultProfile, current);
+  assert.equal(result.data.suggestion.name, 'Alex의 Claude Code');
+  assert.equal(result.data.suggestion.existingId, match.id);
+  assert.deepEqual(f.commands, [{ action: 'list', includeDisplayName: true }]);
+  assert.deepEqual(await f.state(), before);
+  assert.equal((await f.run())._meta['io.foundocs/bot'].id, current.id);
+  await botCall(f, { action: 'use', id: match.id });
+  assert.equal((await f.run())._meta['io.foundocs/bot'].id, match.id);
+  assert.equal((await botCall(f, { action: 'clear' })).data.defaultProfile, null);
+  assert.equal((await f.run())._meta, undefined);
+});
+
+test('FOU-671: switching after choosing personal attribution waits for consent and never guesses an unknown host', async t => {
+  const f = await botFixture(t);
+  await botCall(f, { action: 'clear' });
+  const before = await f.state();
+  const choice = { action: 'suggest', purpose: 'switch' };
+  const { data } = await botCall(f, choice);
+  assert.equal(data.suggestion.name, "Alex's Codex");
+  assert.equal(data.defaultProfile, null);
+  assert.equal((await botCall(f, { ...choice, host: 'unknown' })).data.suggestion, null);
+  assert.equal((await botCall(f, { ...choice, action: 'create', name: 'Unexpected', useNow: true })).ok, false);
+  assert.deepEqual(f.profiles, []);
+  assert.deepEqual(await f.state(), before);
+  const selected = await botCall(f, { action: 'create', name: 'Team helper', useNow: true });
+  assert.equal(selected.data.defaultProfile.name, 'Team helper');
+  assert.equal((await f.run())._meta['io.foundocs/bot'].id, selected.data.defaultProfile.id);
+});
+
 test('suggestions use reliable host identity without changing installation or exposing raw account data', async t => {
   const f = await botFixture(t);
   for (const [client, host, label, image = 'Aveltar'] of [

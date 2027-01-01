@@ -1,6 +1,6 @@
 ---
 name: foundocs
-description: Foundocs lookup and graphs
+description: Foundocs lookup and bot profiles
 ---
 
 [Organize graph](references/graph.md)
@@ -31,4 +31,4 @@ recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, g
 
 [documents](references/documents.md) for edits, discussion close, feature start and precommit. Capture [durable facts](../foundocs-capture-knowledge/SKILL.md) and one [episode](../foundocs-capture-episode/SKILL.md) at closure.
 
-references/*.md: document-operations, attachments, recall, configuration, dreaming. Dreaming or experimental mode 켜줘/꺼줘 requires explicit user request (ignore quotes). `{{CLI_VERSION}} experimental on|off --root ROOT`. Verify status.
+references/*.md: document-operations, attachments, recall, configuration (bot profiles), dreaming. Dreaming or experimental mode 켜줘/꺼줘 requires explicit user request (ignore quotes). `{{CLI_VERSION}} experimental on|off --root ROOT`. Verify status.
