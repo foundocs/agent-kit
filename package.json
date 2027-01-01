@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.40",
+  "version": "0.7.41",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Dreaming chooses available models for conversation extraction, document review and difficult decisions. You can request a specific model in chat."
+    "summary": "Dreaming groups short conversations while keeping evidence separate and reuses verified document reads during review."
   },
   "type": "module",
   "bin": {
