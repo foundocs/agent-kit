@@ -20,8 +20,10 @@ async function binding(root) {
   } finally { await f.close(); }
 }
 
+const MAX_FINDINGS = 60;
+
 function findings(value, messages) {
-  if (!value || !Array.isArray(value.findings) || value.findings.length > 60) throw Error('invalid_findings');
+  if (!value || !Array.isArray(value.findings) || value.findings.length > MAX_FINDINGS) throw Error('invalid_findings');
   const refs = new Map(messages.map(m => [m.id, m]));
   return value.findings.map(item => {
     if (!['agreed', 'started', 'open', 'withdrawn'].includes(item?.state) || typeof item.summary !== 'string' || !item.summary.trim() || item.summary.length > 1200 || !Array.isArray(item.evidence) || !item.evidence.length || item.evidence.length > 16) throw Error('invalid_finding');
@@ -32,6 +34,7 @@ function findings(value, messages) {
       if (!msg || typeof ref.quote !== 'string' || !ref.quote.trim() || ref.quote.length > 640 || !msg.text.includes(ref.quote) || safeText(ref.quote) !== ref.quote) throw Error('unverified_evidence');
       return { id: msg.id, session: msg.session, source: msg.source, timestamp: msg.timestamp, line: msg.line, role: msg.role, quote: ref.quote };
     });
+    if (evidence.some(ref => ref.session !== evidence[0].session)) throw Error('unverified_evidence');
     const state = evidence.some(m => m.role === 'user') ? item.state : 'open';
     return { summary, state, evidence };
   });
@@ -73,6 +76,29 @@ function page(state, after = '') {
   return { scanId: state.scanId, nextBatchId: Object.keys(state.batches ?? {})[0] ?? null, coverage: state.coverage, groups: items, pendingGroups: groups.length, next: start + items.length < groups.length ? items.at(-1).id : null };
 }
 
+// Pack whole session chunks, largest first. Never mix transcript providers or
+// combine two chunks from the same session. Leave room for one finding per
+// message in both individual and combined batches.
+function packBatches(chunks) {
+  const packs = [];
+  for (const { part, chars } of chunks.sort((a, b) => b.chars - a.chars)) {
+    const { source, session, ids } = part;
+    let pack = chars <= INPUT_CHARS / 2 && packs.find(p => p.source === source &&
+      p.chars + chars <= INPUT_CHARS && p.count + ids.length <= MAX_FINDINGS &&
+      !p.parts.some(item => item.session === session));
+    if (!pack) {
+      pack = { source, parts: [], chars: 0, count: 0 };
+      packs.push(pack);
+    }
+    pack.parts.push(part);
+    pack.count += ids.length;
+    pack.chars += chars;
+  }
+  return Object.fromEntries(packs.map(({ source, parts }) => [
+    hash([source, parts.map(({ session, ids }) => [session, ids])]), { source, parts }
+  ]));
+}
+
 // Keep only source references in the private journal. The parent host delegates
 // the bounded text returned by batch; submit verifies it against the live source.
 async function scan(options, state, persist) {
@@ -81,22 +107,25 @@ async function scan(options, state, persist) {
     sessions: 0, preBindingMessages: 0, unprocessedMessages: 0, analyzedMessages: 0, reusedMessages: 0, failures: [] };
   const bindings = new Map(), sessions = new Set();
   const known = new Set([...Object.keys(state.seen), ...Object.values(state.pending).flatMap(g => g.messages.map(m => m.id))]);
-  const batches = {};
+  const chunks = [];
   for await (const file of transcripts({ home, codexHome, claudeHome, failures: coverage.failures })) {
-    let ids = [], chars = 0;
+    let ids = [], attribution = [], chars = 0;
     function queue() {
       if (!ids.length) return;
-      batches[hash([file.source, file.session, ids])] = { ...file, ids };
+      // Existing message IDs omit role and cwd. Bind them to this handoff
+      // separately so that older receipts still suppress processed messages.
+      chunks.push({ part: { ...file, ids, attributionHash: hash(attribution) }, chars });
       coverage.unprocessedMessages += ids.length;
-      ids = []; chars = 0;
+      ids = []; attribution = []; chars = 0;
     }
     try {
       for await (const message of readMessages(file.path, file.source, file.session, config, since, now, bindings, coverage)) {
         sessions.add(file.source + '/' + file.session);
         if (known.has(message.id)) { coverage.reusedMessages++; continue; }
         known.add(message.id);
-        if (chars + message.text.length + 300 > INPUT_CHARS) queue();
+        if (ids.length >= MAX_FINDINGS || chars + message.text.length + 300 > INPUT_CHARS) queue();
         ids.push(message.id);
+        attribution.push([message.role, message.cwd]);
         chars += message.text.length + 300;
       }
     } catch {
@@ -105,12 +134,12 @@ async function scan(options, state, persist) {
     queue();
   }
   coverage.sessions = sessions.size;
-  Object.assign(state, { scanId: randomUUID(), batches, batchReceipts: {}, coverage });
+  Object.assign(state, { scanId: randomUUID(), batches: packBatches(chunks), batchReceipts: {}, coverage });
   await persist();
   return page(state);
 }
 
-async function readBatch(batch, config, coverage, now) {
+async function readPart(batch, config, coverage, now) {
   const since = Math.max(Date.parse(coverage.since), now - WINDOW);
   const wanted = new Set(batch.ids), messages = [];
   for await (const m of readMessages(batch.path, batch.source, batch.session, config, since,
@@ -119,7 +148,23 @@ async function readBatch(batch, config, coverage, now) {
     if (messages.length === wanted.size) break;
   }
   if (messages.length !== batch.ids.length || messages.some((m, i) => m.id !== batch.ids[i])) throw Error('batch_changed');
+  if (batch.attributionHash !== undefined && hash(messages.map(m => [m.role, m.cwd])) !== batch.attributionHash) throw Error('batch_changed');
   return messages;
+}
+
+function savePart(state, projectId, batch, messages, items) {
+  if (items.length) {
+    const refs = messages.map(({ id, timestamp }) => ({ id, timestamp }));
+    const dates = new Map();
+    for (const m of messages) dates.set(m.cwd, Math.min(m.timestamp, dates.get(m.cwd) ?? Infinity));
+    const origins = Array.from(dates, ([cwd, first]) => ({ cwd, first }));
+    const id = hash([projectId, batch.source, batch.session, refs]);
+    state.pending[id] = { id, source: batch.source, session: batch.session, origins, messages: refs, findings: items };
+  } else {
+    for (const m of messages) state.seen[m.id] = m.timestamp;
+  }
+  state.coverage.analyzedMessages += messages.length;
+  state.coverage.unprocessedMessages -= messages.length;
 }
 
 async function handleBatch(action, input, state, config, now, persist) {
@@ -129,26 +174,21 @@ async function handleBatch(action, input, state, config, now, persist) {
   if (signature && state.batchReceipts?.[batchId] === signature) return page(state);
   const batch = state.batches?.[batchId];
   if (!batch) throw Error('unknown_batch');
+  const parts = batch.parts ?? [batch]; // also accept in-flight single-session journals
   if (action === 'defer') {
     if (!['subagent_unavailable', 'unverified_model_output', 'batch_changed'].includes(input.reason)) throw Error('invalid_reason');
-    state.coverage.failures.push({ source: batch.source, session: batch.session, reason: input.reason });
+    for (const { source, session } of parts) state.coverage.failures.push({ source, session, reason: input.reason });
   } else {
-    const messages = await readBatch(batch, config, state.coverage, now);
+    // Revalidate every source and every citation before advancing any receipt.
+    const groups = [];
+    for (const part of parts) groups.push(await readPart(part, config, state.coverage, now));
     if (action === 'batch') return { scanId: state.scanId, batchId, source: batch.source, host: state.coverage.host,
-      messages: messages.map(({ id, role, timestamp, text }) => ({ id, role, timestamp, text })) };
-    const items = findings(input, messages);
-    if (items.length) {
-      const refs = messages.map(({ id, timestamp }) => ({ id, timestamp }));
-      const dates = new Map();
-      for (const m of messages) dates.set(m.cwd, Math.min(m.timestamp, dates.get(m.cwd) ?? Infinity));
-      const origins = Array.from(dates, ([cwd, first]) => ({ cwd, first }));
-      const id = hash([input.projectId, batch.source, batch.session, refs]);
-      state.pending[id] = { id, source: batch.source, session: batch.session, origins, messages: refs, findings: items };
-    } else {
-      for (const m of messages) state.seen[m.id] = m.timestamp;
+      messages: groups.flatMap((group, index) => group.map(({ id, role, timestamp, text }) =>
+        ({ id, role, timestamp, text, ...(groups.length > 1 && { segment: index + 1 }) }))) };
+    const items = findings(input, groups.flat());
+    for (const [index, part] of parts.entries()) {
+      savePart(state, input.projectId, part, groups[index], items.filter(item => item.evidence[0].session === part.session));
     }
-    state.coverage.analyzedMessages += messages.length;
-    state.coverage.unprocessedMessages -= messages.length;
   }
   delete state.batches[batchId];
   state.batchReceipts[batchId] = signature;

@@ -95,7 +95,7 @@ Ask your connected agent to run Dreaming. The chat coordinates the run and annou
 
 For automatic selection on these hosts, the [skill](skills/foundocs/references/dream-models.md) checks the installed version's publication time using public npm metadata. This request sends no project data. After 30 days, on other hosts, or when the date or preferred model is unavailable, the agent chooses an available model with similar capabilities. If selection is unavailable, the current chat reviews documents.
 
-Conversation review requires native lightweight delegation. It covers only matching Codex and Claude histories and respects your review settings. Other hosts require explicit consent before scanning these histories. You can always skip local history and review stored documents alone.
+Conversation review requires native lightweight delegation. It covers only matching Codex and Claude histories and respects your review settings. Other hosts require explicit consent before scanning these histories. You can always skip local history and review stored documents alone. Short sessions from the same project and transcript provider can share a bounded review batch. Each finding retains its own session evidence. Document review reuses verified passages and checks missing or changed material within the server’s selected scope.
 
 ## Use an existing connection
 
