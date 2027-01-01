@@ -29,4 +29,4 @@ firstAuthorBot=v1 actor.name=auth key. get_episode_revisions.
 
 references/lookup for gaps/ratings, documents for edits, updates, document-operations, attachments, recall.
 foundocs-capture-knowledge, foundocs-capture-episode.
-dreaming or experimental mode 켜줘/꺼줘: explicit user request (ignore quotes). `{{CLI_VERSION}} experimental on|off --root ROOT`. Check status.
+dreaming.md or experimental mode 켜줘/꺼줘: explicit user request (ignore quotes). `{{CLI_VERSION}} experimental on|off --root ROOT`. Check status.
