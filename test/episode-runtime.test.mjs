@@ -101,7 +101,7 @@ for (const client of ['codex', 'claude']) test(client + ': final scoped CLI migr
     status: 'update_available', installedVersion: '0.6.11', latestVersion: '0.7.0',
   });
   const { stdout } = await exec('npm', ['pack', '--json', '--pack-destination', dist], { cwd });
-  const packed = JSON.parse(stdout)[0];
+  const packed = Object.values(JSON.parse(stdout))[0];
   let cli = new URL('../src/cli.mjs', import.meta.url).pathname;
   if (packed.version === '0.7.0') {
     await exec(process.execPath, ['pack-transition.mjs', join(dist, packed.filename), dist], { cwd });

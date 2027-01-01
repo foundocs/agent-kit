@@ -57,7 +57,7 @@ function command(cli, root, env, operation, input, flags = []) {
 test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs host and neutral clients, updates offline, diagnoses HTTP MCP and rolls back', { skip: process.platform === 'win32', timeout: 120000 }, async t => {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-packed-cli-')));
   t.after(() => rm(base, { recursive: true, force: true }));
-  const packed = JSON.parse((await exec('npm', ['pack', '--json', '--pack-destination', base], { cwd: packageRoot, env: { ...process.env, npm_config_cache: join(base, 'npm-cache') }, maxBuffer: 1024 * 1024 })).stdout)[0];
+  const packed = Object.values(JSON.parse((await exec('npm', ['pack', '--json', '--pack-destination', base], { cwd: packageRoot, env: { ...process.env, npm_config_cache: join(base, 'npm-cache') }, maxBuffer: 1024 * 1024 })).stdout))[0];
   for (const name of ['src/cli.mjs', 'src/runtime.mjs', 'src/skill-assets.mjs', 'skills/foundocs-capture-knowledge/SKILL.md', 'skills/foundocs-capture-knowledge/references/writing-guide.md', 'skills/foundocs/scripts/check-update.mjs', 'skills/foundocs/references/updates.md', 'skills/foundocs/references/configuration.md', 'skills/foundocs/references/mcp-examples.md', 'skills/foundocs/references/documents.md', 'templates/knowledge-policy.md', 'skills/foundocs-capture-episode/SKILL.md', 'skills/foundocs-capture-episode/references/capture.md']) {
     assert.ok(packed.files.some(file => file.path === name), `tarball is missing ${name}`);
   }

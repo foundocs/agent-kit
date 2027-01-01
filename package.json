@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.37",
+  "version": "0.7.38",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Reduce tokens for tool schema checks and follow-up reads while preserving ranked search results and citations."
+    "summary": "Review linked claims and exceptions, compare archive evidence and report the concrete changes from Dreaming."
   },
   "type": "module",
   "bin": {
