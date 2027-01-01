@@ -9,7 +9,7 @@ for (const preview of [false, true]) test('Dreaming references resolve for every
     const files = new Map(skillAssets(client, preview).map(({ name, content }) => [name, content]));
     const entry = files.get(refs + 'dreaming.md');
     const sections = [...entry.matchAll(/\]\((dream-[a-z]+\.md)\)/g)].map(m => m[1]);
-    assert.equal(new Set(sections).size, 5);
+    assert.equal(new Set(sections).size, 6);
     for (const file of sections) assert.ok(files.get(refs + file), file);
     assert.ok(encode(entry).length < 4000);
     assert.match(entry, /graphTruncated, linkedOmitted, moreMatches/);
